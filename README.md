@@ -1,58 +1,38 @@
-# Progress
+<p align="center">
+  <img src="public/icon.svg" alt="Progress icon" width="80">
+</p>
 
-A minimal, extensible, local-first workspace for tracking anything measurable.
+<h1 align="center">Progress</h1>
 
-**Progress is a container, not the content. Less is More.**
+<p align="center">Put goals, countdowns, and live metrics on the same dashboard.</p>
 
-Try Online: https://progress-dyxiguajun.pages.dev/
+<p align="center">
+  <a href="https://progress-dyxiguajun.pages.dev/">Try online</a> ·
+  <a href="docs/README.md">Documentation</a> ·
+  <a href="README.zh-CN.md">简体中文</a>
+</p>
 
-[简体中文](README.zh-CN.md)
+<p align="center">
+  <img src="docs/images/workspace.webp" alt="Progress example workspace with a semester tracker, a file transfer, a quota ring, and a countdown" width="780">
+</p>
 
-Progress separates data sources from presentation. Local goals, time ranges, HTTP metrics and supported quota providers become cards in a workspace stored on your device.
+Open the demo and choose **查看示例** to see a workspace filled with sample cards. Start your own with a manual goal, a countdown, or a value from an HTTP endpoint. You can resize and group cards and use different layouts on your phone and desktop.
 
-## Current capabilities
+## Use your own data
 
-- Progress bars, rings, numbers and fill renderers; card details and configuration.
-- Sixteen rectangular card sizes, horizontal / vertical arrangement, drag, resize and grouped cards.
-- Compact four-column phone grid with separately saved mobile / desktop layouts.
-- Optional Chrome extension for collecting approved HTTP sources after closing the page.
-- Optional display fields and ordering; whole fields hide when space is insufficient and return after resizing.
-- HTTP JSON / URL Progress, reusable component packages and workspace import / export.
-- Local Codex quota integration through the desktop agent; credentials remain managed by Codex.
+Workspace data lives on your device. Use import and export to move it between installations. The [PDM guide](docs/PDM.md) shows how to connect a JSON endpoint. The optional [Chrome extension](docs/Chrome_Background.md) can keep polling an approved source while Chrome is running.
 
-## Quick start
+Use `pnpm desktop` to start the local agent with the dashboard. The Codex quota card needs that agent and a signed-in Codex installation. The hosted demo serves the web interface.
 
-Use Node.js **22.12 or newer** and pnpm **9 or newer**.
+## Run locally
+
+From a checkout, use Node.js 22.12 or newer and pnpm 9 or newer.
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open the local address printed by Vite (normally `http://127.0.0.1:5173`). The initial workspace is empty; examples are opt-in and explicitly simulated. No real service credentials are needed to develop.
+Open the address printed by Vite. Run `pnpm test` for the test suite or `pnpm build` to create `dist/`. See the [developer guide](docs/DEVELOPMENT.md) for local agents, extension builds, and host configuration.
 
-```sh
-pnpm test
-pnpm build
-```
-
-For the local browser + agent desktop workflow, use `pnpm desktop`. Codex must be installed and signed in to read its quota. Static hosting does not include the local agent.
-
-## Data and development
-
-- [Documentation index](docs/README.md)
-- [Developer guide](docs/DEVELOPMENT.md) / [中文开发指南](docs/DEVELOPMENT.zh-CN.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Extending Progress](docs/EXTENDING.md)
-- [Testing and validation](docs/TESTING.md)
-- [PDM and URL Progress](docs/PDM.md)
-- [Chrome background collection](docs/Chrome_Background.md)
-- [Contributing](CONTRIBUTING.md)
-- [Repository contents](docs/REPOSITORY.md)
-- [Third-party notices](THIRD_PARTY_NOTICES.md)
-
-Current Web source: **v0.6.5**, early development. Interfaces and package formats may change. This initial source distribution focuses on Web; it does not include an updated Android APK or Android build output. Real hardware and service integration coverage is still evolving.
-
-## License
-
-Original project code is licensed under [MIT](LICENSE). Third-party components retain their own licenses. Service names and logos identify providers and do not imply endorsement.
+This checkout is the early-development Web edition. It can be used on mobile in a browser. Original code is under [MIT](LICENSE). See the [third-party notices](THIRD_PARTY_NOTICES.md) for dependencies.
