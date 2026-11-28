@@ -11,7 +11,7 @@ WORKDIR /app
 COPY --from=build --chown=65532:65532 /runtime/data /data
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/server-dist ./server-dist
-COPY package.json LICENSE THIRD_PARTY_NOTICES.md ./
+COPY --chmod=0644 package.json LICENSE THIRD_PARTY_NOTICES.md ./
 USER 65532:65532
 ENV HOST=0.0.0.0 PORT=8787 PROGRESS_DATA_DIR=/data
 EXPOSE 8787
