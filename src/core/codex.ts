@@ -1,4 +1,5 @@
 import { Capacitor } from '@capacitor/core';
+import { configuredProgressOrigin, probeProgressServer, progressRequest, progressServerChanged } from './progressServer';
 import type { Metric } from './model';
 export const CODEX_COMPONENT_ID = 'dev.progress.codex-usage';
 export type CodexErrorCode = 'auth' | 'server-token' | 'unavailable' | 'not-installed' | 'account-mismatch' | 'incompatible' | 'unsupported-account' | 'connection' | 'invalid' | 'timeout';
@@ -58,38 +59,49 @@ export function adaptCodexUsage(raw: unknown): CodexUsage {
   return { account: { key: raw.account.key, maskedEmail: raw.account.maskedEmail.slice(0, 200), plan: raw.account.plan.slice(0, 60) }, groups, metrics, observedAt: raw.observedAt, ...(raw.stale === true ? { stale: true } : {}), ...(typeof raw.version === 'string' ? { version: raw.version.slice(0, 100) } : {}) };
 }
 let hostedToken = '';
+let hostedTokenOrigin = '';
 type HostedCodexAccess = 'tailnet' | 'token' | 'off';
-let hostedCapability: Promise<HostedCodexAccess> | undefined;
+let hostedCapability: { origin: string; result: Promise<HostedCodexAccess> } | undefined;
 export function setHostedCodexToken(token: string) {
   hostedToken = token.trim();
+  hostedTokenOrigin = configuredProgressOrigin();
   if (typeof window !== 'undefined') window.dispatchEvent(new Event('progress-codex-token'));
 }
 export async function hostedCodexAvailable() { return await hostedCodexAccess() !== 'off'; }
 
 function hostedCodexAccess(): Promise<HostedCodexAccess> {
-  if (typeof window === 'undefined' || Capacitor.isNativePlatform() || !window.isSecureContext || !['http:', 'https:'].includes(location.protocol)) return Promise.resolve('off');
-  return hostedCapability ??= fetch('/api/v1/health', {
-    credentials: 'omit', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(3000),
-  }).then(async response => {
-    if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) return 'off';
-    const health = await response.json();
-    if (health.service !== 'progress' || health.api !== 1 || health.codex !== true) return 'off';
-    return health.codexAccess === 'tailnet' ? 'tailnet' : 'token';
-  }).catch(() => { hostedCapability = undefined; return 'off'; });
+  const native = Capacitor.isNativePlatform();
+  const origin = native ? configuredProgressOrigin() : '';
+  if (native ? !origin : typeof window === 'undefined' || !window.isSecureContext || !['http:', 'https:'].includes(location.protocol)) {
+    return Promise.resolve('off');
+  }
+  if (hostedCapability?.origin === origin) return hostedCapability.result;
+  const result = probeProgressServer(origin, AbortSignal.timeout(native ? 12000 : 3000)).then<HostedCodexAccess>(
+    health => health.codex ? health.tailnet ? 'tailnet' : 'token' : 'off',
+  ).catch((): HostedCodexAccess => {
+    if (hostedCapability?.result === result) hostedCapability = undefined;
+    return 'off';
+  });
+  hostedCapability = { origin, result };
+  return result;
 }
 
 export async function codexRequest<T>(path: string, method = 'GET', signal?: AbortSignal): Promise<T> {
+  const origin = configuredProgressOrigin();
   const access = await hostedCodexAccess();
+  if (origin !== configuredProgressOrigin()) throw new CodexError('connection', '服务器地址已更改，请重试。');
+  const token = hostedTokenOrigin === origin ? hostedToken : '';
   const hosted = access !== 'off';
   const local = !Capacitor.isNativePlatform() && ['localhost', '127.0.0.1'].includes(location.hostname);
-  if (!hosted && !local) throw new CodexError('unavailable', '需要在运行 Codex 的电脑上打开 Progress，或连接已启用 Codex 的自托管实例。');
-  if (access === 'token' && !hostedToken) throw new CodexError('server-token', '请输入 Progress 服务器访问令牌。');
+  if (!hosted && !local) throw new CodexError('unavailable', Capacitor.isNativePlatform() ? '请在设置中添加已启用 Codex 的服务器，或检查服务器连接。' : '需要在运行 Codex 的电脑上打开 Progress，或连接已启用 Codex 的自托管实例。');
+  if (access === 'token' && !token) throw new CodexError('server-token', '请输入 Progress 服务器访问令牌。');
   const headers = new Headers();
-  if (hosted && hostedToken) headers.set('Authorization', `Bearer ${hostedToken}`);
+  if (hosted && token) headers.set('Authorization', `Bearer ${token}`);
   if (!hosted) headers.set('X-Progress-Client', 'usage-v1');
   let response: Response;
-  try { response = await fetch(`/api/${hosted ? 'v1/' : ''}codex/${path}`, { method, signal: signal ?? AbortSignal.timeout(15000), headers, credentials: 'omit', cache: 'no-store', redirect: 'error' }); }
+  try { response = await progressRequest(`/api/${hosted ? 'v1/' : ''}codex/${path}`, { method, signal: signal ?? AbortSignal.timeout(15000), headers }, origin); }
   catch (e) { if (signal?.aborted) throw e; throw new CodexError('unavailable', '无法连接 Codex 服务，请稍后重试。'); }
+  if (origin !== configuredProgressOrigin()) throw new CodexError('connection', '服务器地址已更改，请重试。');
   if (hosted && response.status === 401) throw new CodexError('server-token', 'Progress 服务器令牌无效，请重新输入。');
   if (!response.headers.get('content-type')?.includes('application/json')) throw new CodexError('unavailable', '请使用电脑上的 Progress 启动器打开应用，再重新连接。');
   const value = await response.json();
@@ -121,9 +133,10 @@ export function watchCodex(onUpdate: () => void) {
     if (!controller.signal.aborted) reconnect = setTimeout(() => void connect(), 15000);
   };
   window.addEventListener('progress-codex-token', onUpdate);
+  window.addEventListener(progressServerChanged, onUpdate);
   void connect(); const visible = () => { if (!document.hidden) { clearTimeout(reconnect); if (!connected) void connect(); onUpdate(); } };
   document.addEventListener('visibilitychange', visible);
-  return () => { controller.abort(); clearTimeout(reconnect); document.removeEventListener('visibilitychange', visible); window.removeEventListener('progress-codex-token', onUpdate); };
+  return () => { controller.abort(); clearTimeout(reconnect); document.removeEventListener('visibilitychange', visible); window.removeEventListener('progress-codex-token', onUpdate); window.removeEventListener(progressServerChanged, onUpdate); };
 }
 
 const CACHE_PREFIX = 'progress.codex.sample.v1.';

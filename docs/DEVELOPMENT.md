@@ -103,4 +103,8 @@ Follow [Testing](TESTING.md) and [Contributing](../CONTRIBUTING.md). Preserve th
 
 The repository has no configured CI workflow. Run local checks before submitting. `main` is connected to Cloudflare Pages: pushes there trigger deployment. The Web build command is `pnpm build`, with output directory `dist`. Other static hosts can serve that output; extension origins must be updated explicitly for a different deployment.
 
-The public source includes Capacitor dependencies and platform-aware storage code; the Android project and local device build scripts are excluded. The `android:*` package commands require that absent local project and are outside this Web checkout's setup. Real Android/iPhone testing and installed-Chrome alarm acceptance are separate checks; see [verification limits](TESTING.md#verification-limits).
+The Android client packages the same workspace in a Capacitor app. It includes an Android-specific navigation bar, grouped settings and native browser and clipboard access. The layout follows the grouping and touch-target conventions of the [COUI 17 guide](https://costben.github.io/coui17/zh_CN/guide/specification).
+
+Install JDK 21 and Android SDK Platform 36. On a checkout without a local Android project, run `pnpm build` and `pnpm exec cap add android` once. Then run `pnpm android:sync` and build the debug variant from Android Studio or run `./gradlew :app:assembleDebug` inside the Android project. The generated project and APK remain local.
+
+To access a self-hosted instance from Android, enter its HTTPS origin in **设置 → 服务器**. The client retains the address on that device. An instance with Codex enabled adds the Codex connection action, and workspace backup uses the instance token. The app also supports local workspaces. Web, emulator, and real-device validation are separate checks. See [verification limits](TESTING.md#verification-limits).

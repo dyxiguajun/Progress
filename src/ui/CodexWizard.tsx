@@ -3,7 +3,10 @@ import {CardPreview} from './CardPreview';
 import { MotionContent } from './motion';
 import { sizeDescription } from '../core/presentation';
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, ArrowRight, Check, RefreshCw } from "lucide-react";
+import { Capacitor } from '@capacitor/core';
+import { Browser } from '@capacitor/browser';
+import { Clipboard } from '@capacitor/clipboard';
+import { AlertCircle, ArrowRight, Check, Copy, RefreshCw } from "lucide-react";
 import {
   adaptCodexUsage,
   codexRequest,
@@ -70,6 +73,7 @@ export function CodexWizard({
   const [selectionDirty, setSelectionDirty] = useState(false);
   const [selected, setSelected] = useState<string[]>(card?.quotaGroups ?? []);
   const [loginUrl, setLoginUrl] = useState("");
+  const [linkFeedback, setLinkFeedback] = useState<"copied" | "manual" | "">("");
   const [deviceCode, setDeviceCode] = useState("");
   const [hosted, setHosted] = useState(false);
   const [serverToken, setServerToken] = useState("");
@@ -198,6 +202,15 @@ export function CodexWizard({
     } catch (e) {
       setError(e instanceof CodexError ? e : new CodexError("connection", "无法断开 Codex，请重试。"));
       setLoading(false);
+    }
+  }
+  useEffect(() => { setLinkFeedback(""); }, [loginUrl]);
+  async function copyLoginLink() {
+    try {
+      await Clipboard.write({ string: loginUrl });
+      setLinkFeedback("copied");
+    } catch {
+      setLinkFeedback("manual");
     }
   }
   async function login() {
@@ -447,17 +460,29 @@ export function CodexWizard({
                 </button>
               )}
               {deviceCode && <button className="button secondary" disabled={loading} onClick={() => void cancelDeviceLogin()}>取消授权</button>}
-              {loginUrl && (
-                <a
-                  className="text-button"
-                  href={loginUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  打开登录页面
-                </a>
-              )}
             </div>
+            {loginUrl && (
+              <div className="codex-login-links">
+                <a className="button secondary" href={loginUrl} target="_blank" rel="noreferrer" onClick={event => {
+                  if (!Capacitor.isNativePlatform()) return;
+                  event.preventDefault();
+                  void Browser.open({ url: loginUrl }).catch(() => setLinkFeedback("manual"));
+                }}>打开登录页面</a>
+                <button type="button" className="text-button" onClick={() => void copyLoginLink()}>
+                  <Copy size={16} aria-hidden="true"/>无法打开？复制登录链接
+                </button>
+              </div>
+            )}
+            {loginUrl && linkFeedback && (
+              <div className="codex-login-feedback" role="status">
+                {linkFeedback === "copied" ? "登录链接已复制。" : (
+                  <label className="field">
+                    <span>请手动复制登录链接。</span>
+                    <input readOnly value={loginUrl} onFocus={event => event.currentTarget.select()}/>
+                  </label>
+                )}
+              </div>
+            )}
             {deviceCode && <p className="form-hint">在 OpenAI 页面输入设备码 <strong>{deviceCode}</strong>。</p>}
             {loginUrl && (
               <p className="form-hint">

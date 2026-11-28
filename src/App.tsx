@@ -42,11 +42,17 @@ import {CardPreview} from './ui/CardPreview';
 
 type Editor = { component: Component; instance?: Instance; card?: Card; appearance?: boolean; provider?: QuotaProvider };
 type View = 'dashboard' | 'components' | 'settings';
+const androidDestinations = [
+  { view: 'dashboard', label: '工作区', Icon: LayoutDashboard },
+  { view: 'components', label: '组件', Icon: Layers3 },
+  { view: 'settings', label: '设置', Icon: Settings },
+] as const;
 const rendererNames: Record<Renderer, string> = { bar: '进度条', ring: '环形', number: '数字 / 状态', quota: '配额组合', fill: '整卡填充' };
 
 
 export function App({ initialWorkspace, storageError }: { initialWorkspace: Workspace; storageError?: string }) {
   const profile=useLayoutProfile();
+  const android = Capacitor.getPlatform() === 'android';
   const [workspace, setWorkspace] = useState(initialWorkspace);
   const [view, setView] = useState<View>('dashboard');
   const pageMotion=usePageMotion(view);
@@ -214,7 +220,7 @@ export function App({ initialWorkspace, storageError }: { initialWorkspace: Work
     </aside>
     <main ref={pageMotion.ref} className="main">
       <header className={`topbar toolbar-${toolbar.phase}${view === 'dashboard' ? '' : ' management-topbar'}`}>
-        <div className="breadcrumb">{view !== 'dashboard' ? <button className="icon-button" aria-label="返回工作区" onClick={() => selectView('dashboard')}><ArrowLeft size={20}/></button> : <button className="icon-button mobile-menu" aria-label="打开文件夹" onClick={() => setMobileSidebar(true)}><Menu size={20}/></button>}{view==='dashboard'&&currentFolder&&(()=>{const Icon={folder:Folder,star:Star,briefcase:Briefcase,heart:Heart}[currentFolder.icon];return <Icon className="breadcrumb-icon" size={20} style={{color:currentFolder.color}}/>;})()}<h1>{title}</h1></div>
+        <div className="breadcrumb">{view !== 'dashboard' ? <button className="icon-button management-back" aria-label="返回工作区" onClick={() => selectView('dashboard')}><ArrowLeft size={20}/></button> : <button className="icon-button mobile-menu" aria-label="打开文件夹" onClick={() => setMobileSidebar(true)}><Menu size={20}/></button>}{view==='dashboard'&&currentFolder&&(()=>{const Icon={folder:Folder,star:Star,briefcase:Briefcase,heart:Heart}[currentFolder.icon];return <Icon className="breadcrumb-icon" size={20} style={{color:currentFolder.color}}/>;})()}<h1>{title}</h1></div>
         {view === 'dashboard' && <>
           <div className="toolbar-search" inert={!toolbar.normal || layoutEditing}>
             {toolbar.normal && <button className="search-trigger toolbar-control" aria-label="搜索卡片" title="搜索所有卡片（⌘K / Ctrl+K）" onClick={() => setSearchOpen(true)}><span data-shared="search-icon"><Search size={20}/></span><span data-shared="search-input">搜索…</span><kbd>⌘K</kbd></button>}
@@ -222,7 +228,7 @@ export function App({ initialWorkspace, storageError }: { initialWorkspace: Work
           <div className="topbar-actions">
             {toolbar.normal && <div className="normal-actions" inert={layoutEditing}>
               <button className="icon-button toolbar-control" title="刷新" aria-label="刷新数据" aria-busy={!!manualRefreshing} disabled={!!manualRefreshing || !online && workspace.instances.some(instance => instance.networkConsent)} onClick={() => refresh()}><RefreshCw size={20} className={manualRefreshing ? 'spin' : ''}/></button>
-              <button className="icon-button toolbar-control" aria-label="设置" title="设置" onClick={() => selectView('settings')}><Settings size={19}/></button>
+              <button className="icon-button toolbar-control dashboard-settings" aria-label="设置" title="设置" onClick={() => selectView('settings')}><Settings size={19}/></button>
               <div className="add-wrap toolbar-control"><button data-operation-trigger="add" className="button primary add-button" aria-label="添加" onClick={() => setAddMenu(true)} aria-expanded={addMenu}><span data-shared="add-icon"><Plus size={18}/></span><span>添加</span></button></div>
             </div>}
             {toolbar.done && <button ref={doneRef} className="button primary layout-done" disabled={toolbar.phase === 'to-normal'} onClick={() => {toolbarFocus.current = true; editLayout(false);}}><Check size={20}/><span>完成</span></button>}
@@ -273,6 +279,13 @@ export function App({ initialWorkspace, storageError }: { initialWorkspace: Work
         </div>}
       </div>
     </main>
+    {android && <nav className="android-navigation" aria-label="主导航">
+      {androidDestinations.map(({ view: target, label, Icon }) => <button key={target}
+        type="button" aria-current={view === target ? 'page' : undefined} onClick={() => { if (view !== target) selectView(target); }}>
+        <span className="android-nav-icon"><Icon size={21} aria-hidden="true"/></span>
+        <span>{label}</span>
+      </button>)}
+    </nav>}
     <OperationLayer open={searchOpen} source=".search-trigger" kind="search" mode="search" onClosed={()=>{pendingSearch.current?.();pendingSearch.current=null;}}>
       <Spotlight workspace={workspace} snapshots={data} onClose={()=>setSearchOpen(false)} onSelect={result=>{pendingSearch.current=()=>{setFolderId(result.folderId);selectView('dashboard');setFocusedCard(result.id);};setSearchOpen(false);}}/>
     </OperationLayer>
