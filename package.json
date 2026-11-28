@@ -11,7 +11,10 @@
     "android:sync": "pnpm build && cap sync android",
     "android:open": "cap open android",
     "desktop": "pnpm build && node scripts/desktop.mjs",
-    "extension:build": "node scripts/build-extension.mjs"
+    "extension:build": "node scripts/build-extension.mjs",
+    "server:build": "vite build --config server/vite.config.ts",
+    "server": "node server-dist/index.js",
+    "server:test": "node --test server/smoke.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.0.0",
@@ -37,7 +40,7 @@
     "@vitejs/plugin-react": "^5.0.0",
     "fake-indexeddb": "^6.2.5",
     "typescript": "^5.8.0",
-    "vite": "^7.0.0",
-    "vitest": "^3.0.0"
+    "vite": "^7.3.8",
+    "vitest": "^4.1.12"
   }
 }

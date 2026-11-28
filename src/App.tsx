@@ -1,3 +1,4 @@
+import { ConnectionSettings } from './ui/ServerWorkspace';
 import {extensionAvailable,extensionRequest} from './core/extension';
 import {useLayoutProfile} from './hooks/useLayoutProfile';
 import {writeLayout} from './core/grid';
@@ -23,7 +24,7 @@ import { CodexWizard } from './ui/CodexWizard';
 import { ProviderPicker, ProviderWizard } from './ui/ProviderWizard';
 import { type QuotaProvider } from './core/model';
 import { manualProvider } from './core/providers';
-import { AgentSettings, ScanDialog, quotaComponent } from './ui/Pairing';
+import { ScanDialog, quotaComponent } from './ui/Pairing';
 import { CardDetails } from './ui/CardDetails';
 import { componentDescription, componentName, isPreset } from './ui/componentCopy';
 import { Spotlight } from './ui/Spotlight';
@@ -165,7 +166,11 @@ export function App({ initialWorkspace, storageError }: { initialWorkspace: Work
   const currentFolder = workspace.folders?.find(f => f.id === folderId);
   const scoped = folderWorkspace(workspace, folderId);
   const filtered = scoped.cards;
-  const searchedComponents = workspace.components.filter(component => `${component.manifest.name} ${componentDescription(component)}`.toLowerCase().includes(componentSearch.toLowerCase()));
+  const installedComponents = workspace.components.filter(component => !isPreset(component));
+  const componentQuery = componentSearch.trim().toLowerCase();
+  const searchedComponents = installedComponents.filter(component =>
+    `${component.manifest.name} ${componentDescription(component)}`.toLowerCase().includes(componentQuery)
+  );
   const details = workspace.cards.find(card => card.id === detailCard);
   const title = view === 'dashboard' ? currentFolder?.name ?? '日常' : view === 'components' ? '已安装组件' : '设置';
   const liveEditor = editor ? {...editor,instance:editor.instance ? workspace.instances.find(i=>i.id===editor.instance!.id)??editor.instance:undefined,card:editor.card ? workspace.cards.find(c=>c.id===editor.card!.id)??editor.card:undefined} : null;
@@ -208,9 +213,9 @@ export function App({ initialWorkspace, storageError }: { initialWorkspace: Work
       <div className="sidebar-footer">{folderEditing && <button className="text-button" aria-label="新建文件夹" onClick={() => {setRemovingFolder(null);setFolderEditor('new');}}><Plus size={20}/><span>新建</span></button>}{<button inert={collapsed&&!folderEditing&&!mobileSidebar} className={folderEditing ? 'text-button folder-edit-toggle' : 'icon-button folder-edit-toggle'} aria-label={folderEditing ? '完成文件夹编辑' : '编辑文件夹'} onClick={() => {setFolderEditing(!folderEditing); if (!folderEditing) setCollapsed(false);}}>{folderEditing ? <Check size={20}/> : <Pencil size={18}/>}{folderEditing && <span>完成</span>}</button>}</div>
     </aside>
     <main ref={pageMotion.ref} className="main">
-      <header className={`topbar toolbar-${toolbar.phase} ${view === 'settings' ? 'settings-topbar' : ''}`}>
-        <div className="breadcrumb">{view === 'settings' ? <button className="icon-button" aria-label="返回工作区" onClick={() => selectView('dashboard')}><ArrowLeft size={20}/></button> : <button className="icon-button mobile-menu" aria-label="打开文件夹" onClick={() => setMobileSidebar(true)}><Menu size={20}/></button>}{view==='dashboard'&&currentFolder&&(()=>{const Icon={folder:Folder,star:Star,briefcase:Briefcase,heart:Heart}[currentFolder.icon];return <Icon className="breadcrumb-icon" size={20} style={{color:currentFolder.color}}/>;})()}<h1>{title}</h1></div>
-        {view !== 'settings' && <>
+      <header className={`topbar toolbar-${toolbar.phase}${view === 'dashboard' ? '' : ' management-topbar'}`}>
+        <div className="breadcrumb">{view !== 'dashboard' ? <button className="icon-button" aria-label="返回工作区" onClick={() => selectView('dashboard')}><ArrowLeft size={20}/></button> : <button className="icon-button mobile-menu" aria-label="打开文件夹" onClick={() => setMobileSidebar(true)}><Menu size={20}/></button>}{view==='dashboard'&&currentFolder&&(()=>{const Icon={folder:Folder,star:Star,briefcase:Briefcase,heart:Heart}[currentFolder.icon];return <Icon className="breadcrumb-icon" size={20} style={{color:currentFolder.color}}/>;})()}<h1>{title}</h1></div>
+        {view === 'dashboard' && <>
           <div className="toolbar-search" inert={!toolbar.normal || layoutEditing}>
             {toolbar.normal && <button className="search-trigger toolbar-control" aria-label="搜索卡片" title="搜索所有卡片（⌘K / Ctrl+K）" onClick={() => setSearchOpen(true)}><span data-shared="search-icon"><Search size={20}/></span><span data-shared="search-input">搜索…</span><kbd>⌘K</kbd></button>}
           </div>
@@ -232,24 +237,39 @@ export function App({ initialWorkspace, storageError }: { initialWorkspace: Work
             onCommit={(slots, columns, preference) => setWorkspace(current => commitPlacements(current, current.autoFill!==false && preference ? (current.scrollDirection==='horizontal'?fillHorizontalHoles:fillHoles)(slots, columns, preference.id) : slots, columns, preference,current.scrollDirection==='horizontal',profile))} onGroup={(source,target)=>{setWorkspace(current=>compactFolder(combineCards(current,source,target)));notify('已组成文件夹。');}} onMember={card=>setDetailCard(card.id)} onEdit={card=>{const group=groupForCard(workspace,card.id);if(group)setGroupId(group.id);else editCard(card);}} onDuplicate={duplicateCard} onExport={card => openExport(groupForCard(workspace,card.id)?.cardIds??[card.id])} onMove={card => setMovingCard(card)} onRemove={removeVisual} onDetails={openVisual} onRetry={refresh}/>
             : <section className="empty-state"><div><LayoutDashboard size={28}/></div><h2>{scoped.cards.length ? '没有匹配的卡片' : '还没有卡片'}</h2><div className="empty-actions"><button className="button primary" onClick={() => setPresetModal(true)}>{scoped.cards.length ? '显示全部' : '添加组件'}</button>{!scoped.cards.length && <button className="button secondary" onClick={addExamples}>查看示例</button>}</div></section>}
         </>}
-        {view === 'components' && <><div className="library-toolbar"><label className="search-box"><Search size={17}/><input aria-label="搜索组件" placeholder="搜索组件" value={componentSearch} onChange={event => setComponentSearch(event.target.value)}/>{componentSearch && <button aria-label="清除组件搜索" onClick={() => setComponentSearch('')}><X size={16}/></button>}</label><button className="button secondary" onClick={() => setImportModal(true)}><FileInput size={17}/>导入组件</button></div>
-          {(['installed'] as const).map(group => {
-            const items = searchedComponents.filter(component => !isPreset(component));
-            return <section className="component-section" key={group}><h2>已安装</h2>{items.length ? <div className="library-grid">{items.map(component => <article className="library-card" key={component.manifest.id}><button className="library-select" key={component.manifest.id} onClick={() => selectComponent(component)}><span className="library-icon"><ComponentIcon component={component} size={23}/></span><span className="library-card-title">{component.manifest.name}</span><p>{componentDescription(component)}</p><span className="library-meta">{component.manifest.author} · v{component.manifest.version}</span></button><button className="text-button danger" onClick={()=>setUninstalling(component)}>卸载组件</button></article>)}</div> : <p className="section-empty">{componentSearch ? '没有匹配的组件' : '尚无已安装组件'}</p>}</section>;
-          })}
-        </>}
+        {view === 'components' && <div className="library-content">
+          <div className="library-toolbar">
+            <div className="search-box">
+              <Search size={17}/>
+              <input type="search" aria-label="搜索组件" placeholder="搜索组件" value={componentSearch} onChange={event => setComponentSearch(event.target.value)}/>
+            </div>
+            <button className="button primary" onClick={() => setImportModal(true)}><FileInput size={17}/>导入组件</button>
+          </div>
+          {searchedComponents.length ? <ul className="library-list">
+            {searchedComponents.map(component => <li className="library-item" key={component.manifest.id}>
+              <button className="library-select" onClick={() => selectComponent(component)}>
+                <span className="library-icon"><ComponentIcon component={component} size={20}/></span>
+                <span className="library-copy">
+                  <strong>{component.manifest.name}</strong>
+                  <span>{componentDescription(component)}</span>
+                  <small>{component.manifest.author} · v{component.manifest.version}</small>
+                </span>
+              </button>
+              <button className="button library-uninstall" aria-label={`卸载 ${component.manifest.name}`} onClick={() => setUninstalling(component)}>卸载</button>
+            </li>)}
+          </ul> : <p className="section-empty">{componentQuery ? '没有匹配的组件' : '尚无已安装组件'}</p>}
+        </div>}
         {view === 'settings' && <div ref={settingsSurface} className="settings-content">
-          <section className="settings-panel"><h2>外观</h2><div className="settings-row"><strong>外观</strong><div className="segmented">{(['system', 'light', 'dark'] as const).map(theme => <button key={theme} aria-pressed={workspace.theme === theme} className={workspace.theme === theme ? 'selected' : ''} onClick={() => setWorkspace({ ...workspace, theme })}>{theme === 'system' ? '跟随系统' : theme === 'light' ? '浅色' : '深色'}</button>)}</div></div></section>
-          <section className="settings-panel"><h2>排列方向</h2><div className="settings-row"><strong>排列方向</strong><div className="segmented" role="group" aria-label="排列方向">{(['vertical','horizontal'] as const).map(direction=><button key={direction} aria-pressed={(workspace.scrollDirection??'vertical')===direction} className={(workspace.scrollDirection??'vertical')===direction?'selected':''} onClick={()=>setWorkspace({...workspace,scrollDirection:direction})}>{direction==='vertical'?'竖向':'横向'}</button>)}</div></div></section>
-          <section className="settings-panel"><h2>网格</h2><label className="settings-row"><div><strong>自动填补空位</strong><span>移除或移动后，依次补齐前面的空格。</span></div><input className="ios-switch" role="switch" aria-label="自动填补空位" type="checkbox" checked={workspace.autoFill !== false} onChange={e => setWorkspace({...workspace, autoFill:e.target.checked})}/></label></section>
-          <section className="settings-panel"><h2>组合卡片</h2><label className="settings-row"><div><strong>显示百分比</strong><span>作为组合的默认设置，可在组合内单独调整。</span></div><input className="ios-switch" role="switch" aria-label="组合卡片显示百分比" type="checkbox" checked={workspace.groupValues!==false} onChange={event=>setWorkspace({...workspace,groupValues:event.target.checked})}/></label></section>
-          <section className="settings-panel"><h2>已安装组件</h2><div className="settings-row"><strong>{workspace.components.length} 个组件</strong><button className="button secondary" onClick={() => selectView('components')}>管理组件</button></div></section>
-          <section className="settings-panel"><h2>连接</h2><p className="form-hint">{workspace.connections?.length ?? 0} 个连接 · {workspace.connections?.filter(c=>c.reconnect).length ?? 0} 个等待重连</p>{workspace.connections?.map(connection=>{const instance=workspace.instances.find(i=>i.connectionIds?.includes(connection.id));const card=workspace.cards.find(c=>c.instanceId===instance?.id);return <div className="settings-row" key={connection.id}><div><strong>{connection.label}</strong><span>{connection.kind==='relay'?'设备中继':'直接连接'} · {connection.reconnect?'等待重连':connection.method} · 优先级 {connection.priority}</span></div>{card&&<button className="button secondary" onClick={()=>editCard(card)}>管理连接</button>}</div>;})}</section>
-          <AgentSettings/>
+          <section className="settings-panel"><h2>显示与布局</h2><div className="settings-row"><strong>外观</strong><div className="segmented" role="group" aria-label="外观">{(['system', 'light', 'dark'] as const).map(theme => <button key={theme} aria-pressed={workspace.theme === theme} className={workspace.theme === theme ? 'selected' : ''} onClick={() => setWorkspace({ ...workspace, theme })}>{theme === 'system' ? '跟随系统' : theme === 'light' ? '浅色' : '深色'}</button>)}</div></div>
+          <div className="settings-row"><strong>排列方向</strong><div className="segmented" role="group" aria-label="排列方向">{(['vertical','horizontal'] as const).map(direction=><button key={direction} aria-pressed={(workspace.scrollDirection??'vertical')===direction} className={(workspace.scrollDirection??'vertical')===direction?'selected':''} onClick={()=>setWorkspace({...workspace,scrollDirection:direction})}>{direction==='vertical'?'竖向':'横向'}</button>)}</div></div>
+          <label className="settings-row"><div><strong>自动填补空位</strong><span>移动或移除卡片后补齐空位。</span></div><input className="ios-switch" role="switch" aria-label="自动填补空位" type="checkbox" checked={workspace.autoFill !== false} onChange={e => setWorkspace({...workspace, autoFill:e.target.checked})}/></label>
+          <label className="settings-row"><div><strong>组合卡片百分比</strong><span>可在单个组合中调整。</span></div><input className="ios-switch" role="switch" aria-label="组合卡片显示百分比" type="checkbox" checked={workspace.groupValues!==false} onChange={event=>setWorkspace({...workspace,groupValues:event.target.checked})}/></label></section>
+          <section className="settings-panel"><h2>已安装组件</h2><div className="settings-row"><strong>{installedComponents.length} 个组件</strong><button className="button secondary" onClick={() => selectView('components')}>管理组件</button></div></section>
+          <section className="settings-panel"><h2>连接</h2>{!workspace.connections?.length && <p className="section-empty">暂无连接</p>}{workspace.connections?.map(connection=>{const instance=workspace.instances.find(i=>i.connectionIds?.includes(connection.id));const card=workspace.cards.find(c=>c.instanceId===instance?.id);return <div className="settings-row" key={connection.id}><div><strong>{connection.label}</strong><span>{connection.kind==='relay'?'设备中继':'直接连接'} · {connection.reconnect?'等待重连':connection.method} · 优先级 {connection.priority}</span></div>{card&&<button className="button secondary" onClick={()=>editCard(card)}>管理连接</button>}</div>;})}</section>
+          <ConnectionSettings workspace={workspace} onRestore={setIncoming}/>
           <section className="settings-panel"><h2>数据迁移</h2><div className="settings-row"><strong>导出工作区</strong><button className="button secondary" onClick={() => openExport()}><FileOutput size={17}/>导出</button></div><div className="settings-row"><strong>导入工作区 / 卡片</strong><button className="button secondary" onClick={() => setImportModal(true)}><FileInput size={17}/>导入</button></div><div className="settings-row"><strong>示例卡片</strong>{demoIds.length ? <button className="button secondary" onClick={() => deleteCards(demoIds, '已移除示例卡片。')}>移除示例</button> : <button className="button secondary" onClick={addExamples}>查看示例</button>}</div></section>
           <section className="settings-panel danger-panel"><h2>危险操作</h2><div className="settings-row"><div><strong>创建空工作区</strong><span>清空卡片和连接，保留已安装组件。</span></div><button className="button secondary danger" onClick={() => setConfirmReset(true)}>清空</button></div></section>
-          <section className="settings-panel"><h2>开发者</h2><p className="form-hint">Progress v0.6.5 · 工作区格式 progress/workspace/v1 · {workspace.folders?.length ?? 1} 个文件夹，{workspace.instances.length} 个实例。数据源与采样时间可在卡片的数据详情中查看。</p></section>
-          <details className="advanced-details about-app"><summary>关于 Progress</summary><p>v0.6.4 · 数据保存在当前设备。网络数据在应用可见时刷新。</p></details>
+          <details className="advanced-details about-app"><summary>关于 Progress</summary><p>v0.6.5 · 数据保存在当前设备。</p><p>工作区格式 progress/workspace/v1 · {workspace.folders?.length ?? 1} 个文件夹，{workspace.instances.length} 个实例。</p></details>
         </div>}
       </div>
     </main>

@@ -36,3 +36,7 @@ pnpm dev
 打开 Vite 打印的地址。用 `pnpm test` 运行测试，或用 `pnpm build` 生成 `dist/`。本地代理、扩展打包和部署方式见[中文开发指南](docs/DEVELOPMENT.zh-CN.md)。
 
 这是仍在开发中的 Web 版，手机上也可以通过浏览器使用。项目自有代码采用 [MIT](LICENSE)，依赖许可见[第三方声明](THIRD_PARTY_NOTICES.md)。
+
+## 自托管
+
+可在 NAS 或 Linux 服务器用 Docker Compose 部署 Web 和 API，也可单独运行 API。参见[自托管与 API 指南](docs/SELF_HOSTING.md)。

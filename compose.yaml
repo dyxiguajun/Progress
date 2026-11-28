@@ -1,0 +1,22 @@
+services:
+  progress:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8787:8787"
+    environment:
+      PROGRESS_API_ONLY: ${PROGRESS_API_ONLY:-0}
+      PROGRESS_TOKEN: ${PROGRESS_TOKEN:?Set PROGRESS_TOKEN in the local .env file}
+    volumes:
+      - progress-data:/data
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/api/v1/health').then(r=>{if(!r.ok)process.exitCode=1},()=>{process.exitCode=1})"]
+      interval: 30s
+      timeout: 5s
+volumes:
+  progress-data:

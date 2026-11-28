@@ -1,11 +1,12 @@
 # Repository contents
 
-GitHub contains the files needed to build, test and understand the Web app, local desktop agent and optional Chrome extension.
+GitHub contains the files needed to build, test and understand the Web app, self-hosted server, local desktop agent and optional Chrome extension.
 
 | Include in Git | Keep local and ignored |
 | --- | --- |
 | `src/`, `public/`, `index.html` | `node_modules/`, `dist/`, `coverage/`, TypeScript build cache |
 | `extension/`, reproducible build and agent scripts | Generated extension files / ZIPs, APKs and screenshots in `artifacts/` |
+| `server/`, `Dockerfile`, `.dockerignore` and `compose.yaml` | `server-dist/` and `.progress-server/` |
 | `tests/` and synthetic fixtures | Real accounts, private endpoints, workspaces and captured traffic |
 | `examples/`, `spec/`, public `docs/` | Historical requests, handoffs and acceptance evidence in `docs/local/` |
 | Package manifest, pnpm lockfile and build configuration | `.tools/`, `.progress-agent/`, environment files, keys and logs |

@@ -34,3 +34,7 @@ Thumbs.db
 *.jks
 *.keystore
 *.har
+
+# Self-hosted build and data
+/server-dist/
+/.progress-server/
