@@ -14,7 +14,7 @@ docker compose ps
 
 打开 `http://127.0.0.1:8787/`，在设置页输入生成的令牌。NAS 与服务器默认只绑定主机回环地址。远程访问可用 SSH 隧道，或在该地址前部署 HTTPS 反向代理，再通过 Tailscale ACL 或防火墙限制访问。代理应将 Web 和 API 转给同一实例，并保留 `Authorization`、`If-Match`、`ETag`。避免在代理日志里记录请求头和工作区内容。
 
-更新前备份名为 `progress-data` 的 Docker 数据卷。数据文件为 `workspace.json`，部署一个进程并独占数据目录。NAS 可用本机数据卷或本机文件系统的专用目录，挂载到 `/data` 时容器用户 UID 1000 需有写权限。用 `docker compose down` 停止服务，删除卷会删除备份槽。
+更新前备份名为 `progress-data` 的 Docker 数据卷。数据文件为 `workspace.json`，部署一个进程并独占数据目录。NAS 可用本机数据卷或本机文件系统的专用目录，挂载到 `/data` 时容器用户 UID 65532 需有写权限。用 `docker compose down` 停止服务，删除卷会删除备份槽。
 
 ## Node.js
 
@@ -44,6 +44,6 @@ PROGRESS_TOKEN_FILE=/path/to/private/progress-token pnpm server
 
 ## 安全部署边界
 
-服务监听回环地址，使用独立随机令牌，API 禁止缓存，写入需带当前版本。容器用无特权账户、只读根文件系统和独立可写数据卷。运行镜像不含 Vite 开发服务、桌面 Agent 或配对监听器入口。Web 的 Schema 校验库在运行时生成验证函数，因此 Web CSP 当前允许 `unsafe-eval`。
+服务监听回环地址，使用独立随机令牌，API 禁止缓存，写入需带当前版本。运行镜像使用 Distroless Node.js。容器用无特权账户、只读根文件系统和独立可写数据卷。运行镜像不含 Vite 开发服务、桌面 Agent 或配对监听器入口。Web 的 Schema 校验库在运行时生成验证函数，因此 Web CSP 当前允许 `unsafe-eval`。
 
 备份 JSON 以明文保存，管理员应保护数据目录、备份和部署环境。可移植检查覆盖已知配置凭据字段及常见敏感 URL 参数，用户仍需避免把私密数据写入卡片、组件定义和源地址。每个令牌可以读取并替换整个备份。这个版本没有多人权限、自动同步或后台作业调度。

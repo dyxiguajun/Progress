@@ -15,7 +15,9 @@ services:
     cap_drop:
       - ALL
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/api/v1/health').then(r=>{if(!r.ok)process.exitCode=1},()=>{process.exitCode=1})"]
+      test: ["CMD", "/nodejs/bin/node", "-e", "fetch('http://127.0.0.1:8787/api/v1/health').then(r=>{if(!r.ok)process.exitCode=1},()=>{process.exitCode=1})"]
+      start_period: 5s
+      start_interval: 1s
       interval: 30s
       timeout: 5s
 volumes:
