@@ -10,6 +10,8 @@ import {
   CodexError,
   cacheCodexUsage,
   watchCodex,
+  hostedCodexAvailable,
+  setHostedCodexToken,
   type CodexStatus,
   type CodexUsage,
 } from "../core/codex";
@@ -68,6 +70,9 @@ export function CodexWizard({
   const [selectionDirty, setSelectionDirty] = useState(false);
   const [selected, setSelected] = useState<string[]>(card?.quotaGroups ?? []);
   const [loginUrl, setLoginUrl] = useState("");
+  const [deviceCode, setDeviceCode] = useState("");
+  const [hosted, setHosted] = useState(false);
+  const [serverToken, setServerToken] = useState("");
   const localSelection = useRef(false);
   const [mode, setMode] = useState<"backup" | "replace">("backup");
   const context = useRef({ workspace, instance });
@@ -105,9 +110,12 @@ export function CodexWizard({
           return;
         }
       }
+      const isHosted = await hostedCodexAvailable();
+      if (controller.signal.aborted) return;
+      setHosted(isHosted);
       const nextStatus = await codexRequest<CodexStatus>(
-        reconnect ? "reconnect" : "status",
-        reconnect ? "POST" : "GET",
+        reconnect && !isHosted ? "reconnect" : "status",
+        reconnect && !isHosted ? "POST" : "GET",
         controller.signal,
       );
       if (controller.signal.aborted) return;
@@ -119,6 +127,8 @@ export function CodexWizard({
         if (controller.signal.aborted) return;
         setUsage(next);
         setLoginUrl("");
+        setDeviceCode("");
+        loginStarted.current = false;
         setSelected((previous) =>
           previous.length
             ? previous
@@ -152,14 +162,44 @@ export function CodexWizard({
         void codexRequest("login/cancel", "POST").catch(() => {});
     };
   }, []);
+  useEffect(() => {
+    if (!deviceCode) return;
+    const timer = setInterval(() => { if (!document.hidden) void detect(); }, 4000);
+    return () => clearInterval(timer);
+  }, [deviceCode]);
+  async function cancelDeviceLogin() {
+    setLoading(true);
+    try {
+      await codexRequest("login/cancel", "POST");
+      loginStarted.current = false;
+      setLoginUrl("");
+      setDeviceCode("");
+      await detect();
+    } catch (e) {
+      setError(e instanceof CodexError ? e : new CodexError("connection", "无法取消授权，请重试。"));
+      setLoading(false);
+    }
+  }
+  async function disconnect() {
+    if (!window.confirm("断开服务器上的 Codex 账户？")) return;
+    setLoading(true);
+    try {
+      await codexRequest("logout", "POST");
+      await detect();
+    } catch (e) {
+      setError(e instanceof CodexError ? e : new CodexError("connection", "无法断开 Codex，请重试。"));
+      setLoading(false);
+    }
+  }
   async function login() {
     setLoading(true);
     setError(undefined);
-    const popup = window.open("about:blank", "_blank");
+    const popup = hosted ? null : window.open("about:blank", "_blank");
     try {
-      const result = await codexRequest<{ authUrl: string }>("login", "POST");
+      const result = await codexRequest<{ authUrl: string; userCode?: string }>("login", "POST");
       loginStarted.current = true;
       setLoginUrl(result.authUrl);
+      setDeviceCode(result.userCode ?? "");
       if (popup) {
         popup.opener = null;
         popup.location.href = result.authUrl;
@@ -222,7 +262,7 @@ export function CodexWizard({
           providerId: "codex",
           method: "local",
           kind: "direct",
-          label: "本机 Codex",
+          label: hosted ? "服务器 Codex" : "本机 Codex",
           accountKey: usage.account.key,
           priority: 0,
         },
@@ -342,8 +382,24 @@ export function CodexWizard({
                   账户与此卡片不同。保存后此连接的卡片将使用当前账户。
                 </div>
               )}
+            {hosted && error?.code === "server-token" && (
+              <form onSubmit={event => {
+                event.preventDefault();
+                setHostedCodexToken(serverToken);
+                setServerToken("");
+              }}>
+                <label className="field">
+                  <span>服务器访问令牌</span>
+                  <input type="password" autoComplete="off" value={serverToken} onChange={event => setServerToken(event.target.value)}/>
+                </label>
+                <button className="button secondary" disabled={!serverToken.trim()}>连接服务器</button>
+              </form>
+            )}
             <div className="codex-connection-actions">
-              {needsLogin && (
+              {hosted && status?.state === "ready" && (
+                <button className="button secondary" disabled={loading} onClick={() => void disconnect()}>断开 Codex</button>
+              )}
+              {needsLogin && !loginUrl && (
                 <button
                   className="button primary"
                   disabled={loading}
@@ -381,6 +437,7 @@ export function CodexWizard({
                   添加或重新连接本机 Codex
                 </button>
               )}
+              {deviceCode && <button className="button secondary" disabled={loading} onClick={() => void cancelDeviceLogin()}>取消授权</button>}
               {loginUrl && (
                 <a
                   className="text-button"
@@ -392,6 +449,7 @@ export function CodexWizard({
                 </a>
               )}
             </div>
+            {deviceCode && <p className="form-hint">在 OpenAI 页面输入设备码 <strong>{deviceCode}</strong>。</p>}
             {loginUrl && (
               <p className="form-hint">
                 在浏览器完成登录后，返回此页。若未自动更新，请重新检测。

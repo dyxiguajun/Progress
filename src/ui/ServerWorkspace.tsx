@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Workspace } from '../core/model';
+import { hostedCodexAvailable, setHostedCodexToken } from '../core/codex';
 import { AgentSettings } from './Pairing';
 import { importFile, portableWorkspace } from '../core/packages';
 
@@ -9,6 +10,7 @@ const options = { cache: 'no-store', redirect: 'error', credentials: 'omit', mod
 type Props = {
   workspace: Workspace;
   onRestore: (workspace: Workspace) => void;
+  onConnectCodex: () => void;
 };
 
 export function ConnectionSettings(props: Props) {
@@ -36,7 +38,9 @@ export function ConnectionSettings(props: Props) {
   return <ServerWorkspace {...props}/>;
 }
 
-function ServerWorkspace({ workspace, onRestore }: Props) {
+function ServerWorkspace({ workspace, onRestore, onConnectCodex }: Props) {
+  const [codex, setCodex] = useState(false);
+  useEffect(() => { void hostedCodexAvailable().then(setCodex); }, []);
   const [token, setToken] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
@@ -82,6 +86,7 @@ function ServerWorkspace({ workspace, onRestore }: Props) {
 
   return <section className="settings-panel server-workspace">
     <h2>服务器备份</h2>
+    {codex && <div className="settings-row"><strong>Codex</strong><button className="button secondary" onClick={() => { if (token.trim()) setHostedCodexToken(token); onConnectCodex(); }}>连接 Codex</button></div>}
     <div className="settings-row">
       <label htmlFor="progress-server-token"><strong>访问令牌</strong></label>
       <input id="progress-server-token" type="password" value={token} autoComplete="off" spellCheck={false}

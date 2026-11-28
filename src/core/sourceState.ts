@@ -8,14 +8,14 @@ export function sourceState(component: Component, instance: Instance, snapshot: 
   const network = component.manifest.runtime.type === 'http';
   if (network && !instance.networkConsent) return 'permission-required';
   if (network && !online) return 'offline';
-  if (snapshot?.errorCode === 'auth') return 'auth-required';
+  if (snapshot?.errorCode === 'server-token' || snapshot?.errorCode === 'auth') return 'auth-required';
   if (['unavailable', 'not-installed'].includes(snapshot?.errorCode ?? '')) return 'unavailable';
   if (snapshot?.errorCode === 'account-mismatch') return 'account-mismatch';
   if (['incompatible', 'unsupported-account'].includes(snapshot?.errorCode ?? '')) return 'incompatible';
   if (snapshot?.errorCode === 'invalid') return 'invalid';
   if (snapshot?.error) return 'error';
   if (['codex_usage','provider_quota'].includes(component.manifest.runtime.type) && snapshot?.quota) {
-    if (now - Date.parse(snapshot.quota.observedAt) > 900000 || snapshot.metrics.some(m => isStale(m, now))) return 'stale';
+    if (snapshot.quota.stale || now - Date.parse(snapshot.quota.observedAt) > 900000 || snapshot.metrics.some(m => isStale(m, now))) return 'stale';
     if (snapshot.quota.groups.some(g => g.windows.some(w => w.invalid))) return 'invalid';
     return snapshot.loading ? 'refreshing' : 'fresh';
   }

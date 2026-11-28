@@ -1,11 +1,11 @@
 import { Capacitor } from '@capacitor/core';
 import type { Metric } from './model';
 export const CODEX_COMPONENT_ID = 'dev.progress.codex-usage';
-export type CodexErrorCode = 'auth' | 'unavailable' | 'not-installed' | 'account-mismatch' | 'incompatible' | 'unsupported-account' | 'connection' | 'invalid' | 'timeout';
+export type CodexErrorCode = 'auth' | 'server-token' | 'unavailable' | 'not-installed' | 'account-mismatch' | 'incompatible' | 'unsupported-account' | 'connection' | 'invalid' | 'timeout';
 export class CodexError extends Error { constructor(public code: CodexErrorCode, message: string) { super(message); } }
 export type QuotaWindow = { id: string; metricId: string; label: string; durationMinutes: number | null; usedPercent: number | null; remainingPercent: number | null; resetsAt: number | null; invalid?: boolean };
 export type QuotaGroup = { id: string; limitId: string | null; name: string; windows: QuotaWindow[]; credits?: { hasCredits: boolean | null; unlimited: boolean | null; balance: number | null } };
-export type CodexUsage = { account: { key: string; maskedEmail: string; plan: string }; groups: QuotaGroup[]; metrics: Metric[]; observedAt: string; version?: string };
+export type CodexUsage = { account: { key: string; maskedEmail: string; plan: string }; groups: QuotaGroup[]; metrics: Metric[]; observedAt: string; version?: string; stale?: boolean };
 export type CodexStatus = { state: 'ready' | 'signed-out' | 'unsupported-account'; account?: { maskedEmail: string; plan: string }; version?: string };
 const obj = (x: unknown): x is Record<string, any> => !!x && typeof x === 'object' && !Array.isArray(x);
 const finite = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
@@ -55,13 +55,35 @@ export function adaptCodexUsage(raw: unknown): CodexUsage {
       balance: (finite(value.credits.balance) || typeof value.credits.balance === 'string' && /^\d+(\.\d+)?$/.test(value.credits.balance)) && Number.isFinite(Number(value.credits.balance)) && Number(value.credits.balance) >= 0 ? Number(value.credits.balance) : null } : undefined;
     groups.push({ id, limitId, name, windows, ...(credits ? { credits } : {}) });
   }
-  return { account: { key: raw.account.key, maskedEmail: raw.account.maskedEmail.slice(0, 200), plan: raw.account.plan.slice(0, 60) }, groups, metrics, observedAt: raw.observedAt, ...(typeof raw.version === 'string' ? { version: raw.version.slice(0, 100) } : {}) };
+  return { account: { key: raw.account.key, maskedEmail: raw.account.maskedEmail.slice(0, 200), plan: raw.account.plan.slice(0, 60) }, groups, metrics, observedAt: raw.observedAt, ...(raw.stale === true ? { stale: true } : {}), ...(typeof raw.version === 'string' ? { version: raw.version.slice(0, 100) } : {}) };
 }
+let hostedToken = '';
+let hostedCapability: Promise<boolean> | undefined;
+export function setHostedCodexToken(token: string) {
+  hostedToken = token.trim();
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('progress-codex-token'));
+}
+export function hostedCodexAvailable() {
+  if (typeof window === 'undefined' || Capacitor.isNativePlatform() || !window.isSecureContext || !['http:', 'https:'].includes(location.protocol)) return Promise.resolve(false);
+  return hostedCapability ??= fetch('/api/v1/health', {
+    credentials: 'omit', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(3000),
+  }).then(async response => {
+    if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) return false;
+    const health = await response.json();
+    return health.service === 'progress' && health.api === 1 && health.codex === true;
+  }).catch(() => { hostedCapability = undefined; return false; });
+}
+
 export async function codexRequest<T>(path: string, method = 'GET', signal?: AbortSignal): Promise<T> {
-  if (Capacitor.isNativePlatform() || !['localhost', '127.0.0.1'].includes(location.hostname)) throw new CodexError('unavailable', '需要在运行 Codex 的电脑上打开 Progress。此设备暂不支持直接读取。');
+  const hosted = await hostedCodexAvailable();
+  const local = !Capacitor.isNativePlatform() && ['localhost', '127.0.0.1'].includes(location.hostname);
+  if (!hosted && !local) throw new CodexError('unavailable', '需要在运行 Codex 的电脑上打开 Progress，或连接已启用 Codex 的自托管实例。');
+  if (hosted && !hostedToken) throw new CodexError('server-token', '请输入 Progress 服务器访问令牌。');
+  const headers = hosted ? { Authorization: `Bearer ${hostedToken}` } : { 'X-Progress-Client': 'usage-v1' };
   let response: Response;
-  try { response = await fetch(`/api/codex/${path}`, { method, signal: signal ?? AbortSignal.timeout(15000), headers: { 'X-Progress-Client': 'usage-v1' }, credentials: 'omit', cache: 'no-store', redirect: 'error' }); }
-  catch (e) { if (signal?.aborted) throw e; throw new CodexError('unavailable', '无法连接本机服务，请重新启动 Progress 后重试。'); }
+  try { response = await fetch(`/api/${hosted ? 'v1/' : ''}codex/${path}`, { method, signal: signal ?? AbortSignal.timeout(15000), headers: new Headers(Object.entries(headers) as [string, string][]), credentials: 'omit', cache: 'no-store', redirect: 'error' }); }
+  catch (e) { if (signal?.aborted) throw e; throw new CodexError('unavailable', '无法连接 Codex 服务，请稍后重试。'); }
+  if (hosted && response.status === 401) throw new CodexError('server-token', 'Progress 服务器令牌无效，请重新输入。');
   if (!response.headers.get('content-type')?.includes('application/json')) throw new CodexError('unavailable', '请使用电脑上的 Progress 启动器打开应用，再重新连接。');
   const value = await response.json();
   if (!response.ok) throw new CodexError(value.code ?? 'connection', value.message ?? '无法读取 Codex 配额。');
@@ -91,9 +113,10 @@ export function watchCodex(onUpdate: () => void) {
     connected = false;
     if (!controller.signal.aborted) reconnect = setTimeout(() => void connect(), 15000);
   };
+  window.addEventListener('progress-codex-token', onUpdate);
   void connect(); const visible = () => { if (!document.hidden) { clearTimeout(reconnect); if (!connected) void connect(); onUpdate(); } };
   document.addEventListener('visibilitychange', visible);
-  return () => { controller.abort(); clearTimeout(reconnect); document.removeEventListener('visibilitychange', visible); };
+  return () => { controller.abort(); clearTimeout(reconnect); document.removeEventListener('visibilitychange', visible); window.removeEventListener('progress-codex-token', onUpdate); };
 }
 
 const CACHE_PREFIX = 'progress.codex.sample.v1.';

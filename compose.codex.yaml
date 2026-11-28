@@ -1,0 +1,10 @@
+services:
+  progress:
+    build:
+      target: codex
+    volumes:
+      - progress-codex-auth:/codex
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=32m,mode=1777
+volumes:
+  progress-codex-auth:

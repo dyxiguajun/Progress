@@ -3,6 +3,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { extname, resolve, sep } from 'node:path';
 import { portableWorkspace } from '../src/core/packages';
+import { createHostedCodex } from './codex';
 import { assertWorkspace } from '../src/core/validation';
 
 const maxBytes = 2 * 1024 * 1024;
@@ -21,6 +22,7 @@ const types: Record<string, string> = {
   '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2'
 };
 mkdirSync(data, { recursive: true, mode: 0o700 });
+const codex = process.env.PROGRESS_CODEX === '1' ? createHostedCodex() : undefined;
 
 function readWorkspace() {
   try { return readFileSync(file); }
@@ -54,7 +56,13 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   res.setHeader('Content-Security-Policy', "frame-ancestors 'none'; object-src 'none'; base-uri 'none'; script-src 'self' 'unsafe-eval'");
   const path = (req.url ?? '').split('?')[0];
   if (path === '/api/v1/health' && req.method === 'GET') {
-    res.writeHead(200, { 'Content-Type': 'application/json' }).end('{"service":"progress","api":1}');
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ service: 'progress', api: 1, ...(codex ? { codex: true } : {}) }));
+    return;
+  }
+
+  if (codex && path.startsWith('/api/v1/codex/')) {
+    if (!timingSafeEqual(credential, hash(req.headers.authorization ?? ''))) return error(res, 401, 'unauthorized');
+    await codex.handle(req, res, path.slice('/api/v1/codex/'.length));
     return;
   }
 
@@ -126,3 +134,5 @@ server.setTimeout(15_000, (socket) => socket.destroy());
 server.listen(Number(process.env.PORT ?? 8787), process.env.HOST ?? '127.0.0.1', () => {
   console.log('Progress server ready', server.address());
 });
+
+if (codex) for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => { codex.stop(); server.close(); });

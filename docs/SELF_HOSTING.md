@@ -47,3 +47,17 @@ PROGRESS_TOKEN_FILE=/path/to/private/progress-token pnpm server
 服务监听回环地址，使用独立随机令牌，API 禁止缓存，写入需带当前版本。运行镜像使用 Distroless Node.js。容器用无特权账户、只读根文件系统和独立可写数据卷。运行镜像不含 Vite 开发服务、桌面 Agent 或配对监听器入口。Web 的 Schema 校验库在运行时生成验证函数，因此 Web CSP 当前允许 `unsafe-eval`。
 
 备份 JSON 以明文保存，管理员应保护数据目录、备份和部署环境。可移植检查覆盖已知配置凭据字段及常见敏感 URL 参数，用户仍需避免把私密数据写入卡片、组件定义和源地址。每个令牌可以读取并替换整个备份。这个版本没有多人权限、自动同步或后台作业调度。
+
+## 个人 NAS 上的 Codex 配额
+
+在个人自托管实例上，可以额外构建包含官方 Codex CLI 的镜像。该镜像支持 Linux amd64 和 arm64。启用命令：
+
+```sh
+docker compose -f compose.yaml -f compose.codex.yaml up --build -d
+```
+
+用 HTTPS 打开 Progress，进入 **设置 → 连接 Codex**。输入当前 Progress 实例的访问令牌，然后点 **登录 ChatGPT** 并在 OpenAI 官方页面输入一次性设备码。账号或所在工作区须允许设备码登录。网页刷新后需要重新输入 Progress 实例令牌，服务器采集不受网页会话影响。
+
+Codex 自行管理登录凭据并写入专用的 `progress-codex-auth` 卷。工作区备份和导出不包含该卷。连接后立即读取配额，以后每五分钟采集一次。临时故障保留进程内最后一次有效样本并标为过期。账号注销或变化时清除后台样本，已有卡片的账号绑定仍须重新确认。容器重启后用保留的 Codex 授权重新采样。
+
+供非 Web 客户端使用的路径为 `GET /api/v1/codex/status`、`GET /api/v1/codex/usage`、`POST /api/v1/codex/login`、`POST /api/v1/codex/login/cancel`、`POST /api/v1/codex/logout`。这些路径沿用 Progress 实例令牌。登录响应包含官方地址和一次性设备码。配额读取返回脱敏账号、窗口和采样时间，临时故障有缓存时会附带 `stale: true`。此集成仅调用账户与配额 RPC，面向个人自托管。 [OpenAI Codex App Server](https://learn.chatgpt.com/docs/app-server#authentication)

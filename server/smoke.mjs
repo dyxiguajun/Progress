@@ -13,9 +13,10 @@ test('server authenticates, validates, persists and protects revisions', { timeo
   const headers = { Authorization: `Bearer ${token}` };
   const workspace = { schema: 'progress/workspace/v1', name: '服务器备份', theme: 'dark', cards: [], components: [], instances: [] };
   let child;
-  async function start(apiOnly = false) {
+  async function start(apiOnly = false, codex = false) {
     child = spawn(process.execPath, ['server-dist/index.js'], {
       env: { ...process.env, PROGRESS_TOKEN_FILE: '', PROGRESS_TOKEN: token, PROGRESS_DATA_DIR: directory,
+        PROGRESS_CODEX: codex ? '1' : '0', PROGRESS_CODEX_BIN: codex ? join(process.cwd(), 'tests/fixtures/fake-codex.mjs') : '', PROGRESS_TEST_SCENARIO: 'hosted',
         PORT: '0', HOST: '127.0.0.1', PROGRESS_API_ONLY: apiOnly ? '1' : '0' },
       stdio: ['ignore', 'pipe', 'inherit']
     });
@@ -64,6 +65,29 @@ test('server authenticates, validates, persists and protects revisions', { timeo
     assert.equal(restored.headers.get('ETag'), revision);
     assert.equal(restored.headers.get('Cache-Control'), 'no-store');
     assert.deepEqual(await restored.json(), workspace);
+    await stop();
+    base = await start(true, true);
+    const codex = (route, method = 'GET') => fetch(base + '/api/v1/codex/' + route, { method, headers });
+    assert.equal((await (await fetch(base + '/api/v1/health')).json()).codex, true);
+    assert.equal((await fetch(base + '/api/v1/codex/status')).status, 401);
+    assert.equal((await (await codex('status')).json()).state, 'signed-out');
+    assert.equal((await codex('thread/start', 'POST')).status, 404);
+    const login = await codex('login', 'POST');
+    assert.equal(login.status, 200);
+    assert.deepEqual(await login.json(), { authUrl: 'https://auth.openai.com/codex/device', userCode: 'TEST-CODE' });
+    // A background sample must exist without a client request triggering a refresh.
+    let sample;
+    for (let attempt = 0; attempt < 20; ++attempt) {
+      await new Promise(resolve => setTimeout(resolve, 30));
+      const response = await codex('usage');
+      if (response.ok) { sample = await response.json(); break; }
+    }
+    assert.equal(sample?.limits.rateLimitsByLimitId.codex.primary.usedPercent, 25);
+    assert.equal(JSON.stringify(sample).includes('secret'), false);
+    assert.equal((await codex('logout', 'POST')).status, 200);
+    assert.equal((await (await codex('status')).json()).state, 'signed-out');
+    assert.equal((await codex('usage')).status, 503);
+
   } finally {
     await stop();
     await rm(directory, { recursive: true, force: true });
