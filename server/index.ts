@@ -13,6 +13,29 @@ const token = (process.env.PROGRESS_TOKEN_FILE
   : process.env.PROGRESS_TOKEN) ?? '';
 if (!/^[a-f0-9]{64}$/.test(token)) throw new Error('Set PROGRESS_TOKEN to 32 random bytes encoded as lowercase hex.');
 const credential = hash(`Bearer ${token}`);
+const tailnetOwner = process.env.PROGRESS_CODEX_TAILNET_OWNER?.trim().toLowerCase();
+const tailnetUrl = process.env.PROGRESS_CODEX_TAILNET_ORIGIN
+  ? new URL(process.env.PROGRESS_CODEX_TAILNET_ORIGIN)
+  : undefined;
+if (Boolean(tailnetOwner) !== Boolean(tailnetUrl) ||
+    tailnetUrl && (tailnetUrl.protocol !== 'https:' || !tailnetUrl.hostname.endsWith('.ts.net') ||
+      tailnetUrl.href !== `${tailnetUrl.origin}/`)) {
+  throw new Error('Configure a Tailscale owner and the exact HTTPS Serve origin together.');
+}
+
+// Only use this mode when the Docker host publishes the port to loopback and
+// Tailscale Serve is the sole remote ingress. Serve strips client identity headers.
+function tailnetCodexAccess(req: IncomingMessage) {
+  const login = req.headers['tailscale-user-login'];
+  const origin = req.headers.origin;
+  const site = req.headers['sec-fetch-site'];
+  return Boolean(tailnetOwner && tailnetUrl && typeof login === 'string' &&
+    login.toLowerCase() === tailnetOwner && req.headers.host === tailnetUrl.host &&
+    req.headers['x-forwarded-proto'] === 'https' &&
+    (!origin || origin === tailnetUrl.origin) &&
+    (!site || site === 'same-origin' || site === 'none'));
+}
+
 const data = resolve(process.env.PROGRESS_DATA_DIR ?? '.progress-server');
 const file = resolve(data, 'workspace.json');
 const assets = process.env.PROGRESS_API_ONLY === '1' ? undefined : resolve('dist');
@@ -56,12 +79,12 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   res.setHeader('Content-Security-Policy', "frame-ancestors 'none'; object-src 'none'; base-uri 'none'; script-src 'self' 'unsafe-eval'");
   const path = (req.url ?? '').split('?')[0];
   if (path === '/api/v1/health' && req.method === 'GET') {
-    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ service: 'progress', api: 1, ...(codex ? { codex: true } : {}) }));
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ service: 'progress', api: 1, ...(codex ? { codex: true, ...(tailnetCodexAccess(req) ? { codexAccess: 'tailnet' } : {}) } : {}) }));
     return;
   }
 
   if (codex && path.startsWith('/api/v1/codex/')) {
-    if (!timingSafeEqual(credential, hash(req.headers.authorization ?? ''))) return error(res, 401, 'unauthorized');
+    if (!tailnetCodexAccess(req) && !timingSafeEqual(credential, hash(req.headers.authorization ?? ''))) return error(res, 401, 'unauthorized');
     await codex.handle(req, res, path.slice('/api/v1/codex/'.length));
     return;
   }

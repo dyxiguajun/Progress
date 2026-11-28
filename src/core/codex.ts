@@ -6,7 +6,7 @@ export class CodexError extends Error { constructor(public code: CodexErrorCode,
 export type QuotaWindow = { id: string; metricId: string; label: string; durationMinutes: number | null; usedPercent: number | null; remainingPercent: number | null; resetsAt: number | null; invalid?: boolean };
 export type QuotaGroup = { id: string; limitId: string | null; name: string; windows: QuotaWindow[]; credits?: { hasCredits: boolean | null; unlimited: boolean | null; balance: number | null } };
 export type CodexUsage = { account: { key: string; maskedEmail: string; plan: string }; groups: QuotaGroup[]; metrics: Metric[]; observedAt: string; version?: string; stale?: boolean };
-export type CodexStatus = { state: 'ready' | 'signed-out' | 'unsupported-account'; account?: { maskedEmail: string; plan: string }; version?: string };
+export type CodexStatus = { state: 'ready' | 'signed-out' | 'unsupported-account'; devicePending?: boolean; account?: { maskedEmail: string; plan: string }; version?: string };
 const obj = (x: unknown): x is Record<string, any> => !!x && typeof x === 'object' && !Array.isArray(x);
 const finite = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 export function windowLabel(minutes: number | null) {
@@ -58,30 +58,37 @@ export function adaptCodexUsage(raw: unknown): CodexUsage {
   return { account: { key: raw.account.key, maskedEmail: raw.account.maskedEmail.slice(0, 200), plan: raw.account.plan.slice(0, 60) }, groups, metrics, observedAt: raw.observedAt, ...(raw.stale === true ? { stale: true } : {}), ...(typeof raw.version === 'string' ? { version: raw.version.slice(0, 100) } : {}) };
 }
 let hostedToken = '';
-let hostedCapability: Promise<boolean> | undefined;
+type HostedCodexAccess = 'tailnet' | 'token' | 'off';
+let hostedCapability: Promise<HostedCodexAccess> | undefined;
 export function setHostedCodexToken(token: string) {
   hostedToken = token.trim();
   if (typeof window !== 'undefined') window.dispatchEvent(new Event('progress-codex-token'));
 }
-export function hostedCodexAvailable() {
-  if (typeof window === 'undefined' || Capacitor.isNativePlatform() || !window.isSecureContext || !['http:', 'https:'].includes(location.protocol)) return Promise.resolve(false);
+export async function hostedCodexAvailable() { return await hostedCodexAccess() !== 'off'; }
+
+function hostedCodexAccess(): Promise<HostedCodexAccess> {
+  if (typeof window === 'undefined' || Capacitor.isNativePlatform() || !window.isSecureContext || !['http:', 'https:'].includes(location.protocol)) return Promise.resolve('off');
   return hostedCapability ??= fetch('/api/v1/health', {
     credentials: 'omit', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(3000),
   }).then(async response => {
-    if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) return false;
+    if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) return 'off';
     const health = await response.json();
-    return health.service === 'progress' && health.api === 1 && health.codex === true;
-  }).catch(() => { hostedCapability = undefined; return false; });
+    if (health.service !== 'progress' || health.api !== 1 || health.codex !== true) return 'off';
+    return health.codexAccess === 'tailnet' ? 'tailnet' : 'token';
+  }).catch(() => { hostedCapability = undefined; return 'off'; });
 }
 
 export async function codexRequest<T>(path: string, method = 'GET', signal?: AbortSignal): Promise<T> {
-  const hosted = await hostedCodexAvailable();
+  const access = await hostedCodexAccess();
+  const hosted = access !== 'off';
   const local = !Capacitor.isNativePlatform() && ['localhost', '127.0.0.1'].includes(location.hostname);
   if (!hosted && !local) throw new CodexError('unavailable', '需要在运行 Codex 的电脑上打开 Progress，或连接已启用 Codex 的自托管实例。');
-  if (hosted && !hostedToken) throw new CodexError('server-token', '请输入 Progress 服务器访问令牌。');
-  const headers = hosted ? { Authorization: `Bearer ${hostedToken}` } : { 'X-Progress-Client': 'usage-v1' };
+  if (access === 'token' && !hostedToken) throw new CodexError('server-token', '请输入 Progress 服务器访问令牌。');
+  const headers = new Headers();
+  if (hosted && hostedToken) headers.set('Authorization', `Bearer ${hostedToken}`);
+  if (!hosted) headers.set('X-Progress-Client', 'usage-v1');
   let response: Response;
-  try { response = await fetch(`/api/${hosted ? 'v1/' : ''}codex/${path}`, { method, signal: signal ?? AbortSignal.timeout(15000), headers: new Headers(Object.entries(headers) as [string, string][]), credentials: 'omit', cache: 'no-store', redirect: 'error' }); }
+  try { response = await fetch(`/api/${hosted ? 'v1/' : ''}codex/${path}`, { method, signal: signal ?? AbortSignal.timeout(15000), headers, credentials: 'omit', cache: 'no-store', redirect: 'error' }); }
   catch (e) { if (signal?.aborted) throw e; throw new CodexError('unavailable', '无法连接 Codex 服务，请稍后重试。'); }
   if (hosted && response.status === 401) throw new CodexError('server-token', 'Progress 服务器令牌无效，请重新输入。');
   if (!response.headers.get('content-type')?.includes('application/json')) throw new CodexError('unavailable', '请使用电脑上的 Progress 启动器打开应用，再重新连接。');

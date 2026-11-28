@@ -56,8 +56,14 @@ PROGRESS_TOKEN_FILE=/path/to/private/progress-token pnpm server
 docker compose -f compose.yaml -f compose.codex.yaml up --build -d
 ```
 
-用 HTTPS 打开 Progress，进入 **设置 → 连接 Codex**。输入当前 Progress 实例的访问令牌，然后点 **登录 ChatGPT** 并在 OpenAI 官方页面输入一次性设备码。账号或所在工作区须允许设备码登录。网页刷新后需要重新输入 Progress 实例令牌，服务器采集不受网页会话影响。
+用 HTTPS 打开 Progress，进入 **设置 → 连接 Codex**。使用实例访问令牌或下文配置的 Tailscale 身份，然后点 **登录 ChatGPT** 并在 OpenAI 官方页面输入一次性设备码。账号或所在工作区须允许设备码登录。令牌模式在网页刷新后需重新输入访问令牌；Tailscale 身份模式可自动识别。关闭授权对话框后可以继续原设备授权，此过程和服务器采集均独立于网页会话。
 
 Codex 自行管理登录凭据并写入专用的 `progress-codex-auth` 卷。工作区备份和导出不包含该卷。连接后立即读取配额，以后每五分钟采集一次。临时故障保留进程内最后一次有效样本并标为过期。账号注销或变化时清除后台样本，已有卡片的账号绑定仍须重新确认。容器重启后用保留的 Codex 授权重新采样。
 
 供非 Web 客户端使用的路径为 `GET /api/v1/codex/status`、`GET /api/v1/codex/usage`、`POST /api/v1/codex/login`、`POST /api/v1/codex/login/cancel`、`POST /api/v1/codex/logout`。这些路径沿用 Progress 实例令牌。登录响应包含官方地址和一次性设备码。配额读取返回脱敏账号、窗口和采样时间，临时故障有缓存时会附带 `stale: true`。此集成仅调用账户与配额 RPC，面向个人自托管。 [OpenAI Codex App Server](https://learn.chatgpt.com/docs/app-server#authentication)
+
+### 使用 Tailscale 身份打开 Codex
+
+只有当 HTTP 入口由 Tailscale Serve 独占且容器端口仅绑定回环地址时，才启用此选项。本机进程和容器网络必须可信，任何能绕开代理直达应用的客户端都可能伪造代理头。
+
+在部署端的 `.env` 设置 `PROGRESS_CODEX_TAILNET_OWNER` 为允许的单个 Tailscale 登录名，再设置 `PROGRESS_CODEX_TAILNET_ORIGIN` 为准确的 Serve HTTPS 地址，包括非默认端口。重建服务后，匹配该登录名且走指定 HTTPS 地址的客户端可以直接访问 Codex。其他用户或不提供用户标识的设备仍可用 Progress 访问令牌。工作区备份继续使用原有令牌。 [Tailscale Serve 身份标头](https://tailscale.com/docs/features/tailscale-serve#identity-headers)

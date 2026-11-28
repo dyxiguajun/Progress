@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { request } from 'node:http';
 import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -17,6 +18,8 @@ test('server authenticates, validates, persists and protects revisions', { timeo
     child = spawn(process.execPath, ['server-dist/index.js'], {
       env: { ...process.env, PROGRESS_TOKEN_FILE: '', PROGRESS_TOKEN: token, PROGRESS_DATA_DIR: directory,
         PROGRESS_CODEX: codex ? '1' : '0', PROGRESS_CODEX_BIN: codex ? join(process.cwd(), 'tests/fixtures/fake-codex.mjs') : '', PROGRESS_TEST_SCENARIO: 'hosted',
+        PROGRESS_CODEX_TAILNET_OWNER: codex ? 'owner@example.test' : '',
+        PROGRESS_CODEX_TAILNET_ORIGIN: codex ? 'https://progress.example.ts.net:9443' : '',
         PORT: '0', HOST: '127.0.0.1', PROGRESS_API_ONLY: apiOnly ? '1' : '0' },
       stdio: ['ignore', 'pipe', 'inherit']
     });
@@ -53,7 +56,14 @@ test('server authenticates, validates, persists and protects revisions', { timeo
     assert.equal(await empty.text(), '');
     assert.equal((await put(workspace)).status, 428);
     assert.equal((await put({}, '"empty"')).status, 422);
-    assert.equal((await put('x'.repeat(2 * 1024 * 1024), '"empty"')).status, 413);
+    const oversized = await new Promise((resolve, reject) => {
+      const req = request(base + path, { method: 'PUT', headers: {
+        ...headers, 'Content-Type': 'application/json', 'If-Match': '"empty"', 'Content-Length': 2 * 1024 * 1024 + 1,
+      } }, response => { response.resume(); resolve(response.statusCode); });
+      req.on('error', reject);
+      req.end();
+    });
+    assert.equal(oversized, 413);
     const results = await Promise.all([put(workspace, '"empty"'), put(workspace, '"empty"')]);
     assert.deepEqual(results.map(r => r.status).sort(), [204, 412]);
     const revision = results.find(r => r.ok).headers.get('ETag');
@@ -71,10 +81,30 @@ test('server authenticates, validates, persists and protects revisions', { timeo
     assert.equal((await (await fetch(base + '/api/v1/health')).json()).codex, true);
     assert.equal((await fetch(base + '/api/v1/codex/status')).status, 401);
     assert.equal((await (await codex('status')).json()).state, 'signed-out');
+    const proxy = { Host: 'progress.example.ts.net:9443', 'X-Forwarded-Proto': 'https', 'Tailscale-User-Login': 'owner@example.test' };
+    const viaProxy = (path, extra = {}) => new Promise((resolve, reject) => {
+      const req = request(base + '/api/v1/' + path, { headers: { ...proxy, ...extra } }, response => {
+        let body = '';
+        response.setEncoding('utf8').on('data', chunk => { body += chunk; });
+        response.on('end', () => resolve({ status: response.statusCode, json: () => JSON.parse(body) }));
+        response.on('error', reject);
+      });
+      req.on('error', reject);
+      req.end();
+    });
+    assert.equal((await (await viaProxy('health')).json()).codexAccess, 'tailnet');
+    assert.equal((await viaProxy('codex/status')).status, 200);
+    assert.equal((await viaProxy('codex/status', {'Tailscale-User-Login': 'guest@example.test'})).status, 401);
+    assert.equal((await viaProxy('codex/status', {'X-Forwarded-Proto': 'http'})).status, 401);
+    assert.equal((await viaProxy('codex/status', {Origin: 'https://other.example.test'})).status, 401);
+    assert.equal((await viaProxy('codex/status', {'Sec-Fetch-Site': 'same-site'})).status, 401);
+    assert.equal((await viaProxy('workspace')).status, 401);
     assert.equal((await codex('thread/start', 'POST')).status, 404);
     const login = await codex('login', 'POST');
     assert.equal(login.status, 200);
-    assert.deepEqual(await login.json(), { authUrl: 'https://auth.openai.com/codex/device', userCode: 'TEST-CODE' });
+    const challenge = await login.json();
+    assert.deepEqual(challenge, { authUrl: 'https://auth.openai.com/codex/device', userCode: 'TEST-CODE' });
+    assert.deepEqual(await (await codex('login', 'POST')).json(), challenge);
     // A background sample must exist without a client request triggering a refresh.
     let sample;
     for (let attempt = 0; attempt < 20; ++attempt) {

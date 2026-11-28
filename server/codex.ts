@@ -14,6 +14,7 @@ export function createHostedCodex() {
   let failure: AgentError | undefined;
   let epoch = 0;
   let changing = false;
+  let deviceAuthorization: Awaited<ReturnType<CodexAgent['login']>> | undefined;
   let collecting: Promise<void> | undefined;
   let refreshPending = false;
   let stopped = false;
@@ -47,7 +48,9 @@ export function createHostedCodex() {
   }
 
   agent.listeners.add(event => {
+    if (event === 'connection') deviceAuthorization = undefined;
     if (event !== 'login-completed') return;
+    deviceAuthorization = undefined;
     if (collecting) refreshPending = true;
     else void collect();
   });
@@ -69,7 +72,7 @@ export function createHostedCodex() {
       }
       if (changing) return reply(409, { code: 'connection', message: '正在更新 Codex 授权，请稍后重试。' });
       try {
-        if (route === 'status') return reply(200, await agent.status());
+        if (route === 'status') return reply(200, { ...await agent.status(), devicePending: Boolean(agent.loginId && deviceAuthorization) });
         if (route === 'usage') {
           if (sample) return reply(200, { ...sample, ...(failure ? { stale: true } : {}) });
           if (failure) throw failure;
@@ -79,12 +82,15 @@ export function createHostedCodex() {
         ++epoch;
         try {
           if (route === 'login') {
+            if (agent.loginId && deviceAuthorization) return reply(200, deviceAuthorization);
             const current = await agent.status();
             if (current.state === 'ready') return reply(409, { code: 'connection', message: '已连接 Codex。切换账户前请先断开连接。' });
             sample = undefined;
             failure = undefined;
-            return reply(200, await agent.login(true));
+            deviceAuthorization = await agent.login(true);
+            return reply(200, deviceAuthorization);
           }
+          deviceAuthorization = undefined;
           if (route === 'logout') {
             sample = undefined;
             failure = undefined;

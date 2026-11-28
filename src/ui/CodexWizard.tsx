@@ -74,6 +74,7 @@ export function CodexWizard({
   const [hosted, setHosted] = useState(false);
   const [serverToken, setServerToken] = useState("");
   const localSelection = useRef(false);
+  const hostedConnection = useRef(false);
   const [mode, setMode] = useState<"backup" | "replace">("backup");
   const context = useRef({ workspace, instance });
   context.current = { workspace, instance };
@@ -112,6 +113,7 @@ export function CodexWizard({
       }
       const isHosted = await hostedCodexAvailable();
       if (controller.signal.aborted) return;
+      hostedConnection.current = isHosted;
       setHosted(isHosted);
       const nextStatus = await codexRequest<CodexStatus>(
         reconnect && !isHosted ? "reconnect" : "status",
@@ -138,7 +140,14 @@ export function CodexWizard({
                   : next.groups[0].id,
               ],
         );
-      } else setUsage(undefined);
+      } else {
+        setUsage(undefined);
+        if (isHosted && nextStatus.devicePending === false) {
+          setLoginUrl("");
+          setDeviceCode("");
+          loginStarted.current = false;
+        }
+      }
     } catch (e) {
       if (!controller.signal.aborted) {
         setError(
@@ -158,7 +167,7 @@ export function CodexWizard({
     return () => {
       stop();
       operation.current?.abort();
-      if (loginStarted.current)
+      if (loginStarted.current && !hostedConnection.current)
         void codexRequest("login/cancel", "POST").catch(() => {});
     };
   }, []);
@@ -405,7 +414,7 @@ export function CodexWizard({
                   disabled={loading}
                   onClick={() => void login()}
                 >
-                  登录 ChatGPT
+                  {status?.devicePending ? "继续授权" : "登录 ChatGPT"}
                 </button>
               )}
               {error?.code === "not-installed" && (

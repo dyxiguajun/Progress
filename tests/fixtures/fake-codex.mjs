@@ -18,7 +18,7 @@ createInterface({ input: process.stdin }).on('line', line => {
       if (scenario === 'hosted') loginTimer = setTimeout(() => {
         signedIn = true;
         process.stdout.write(JSON.stringify({ method: 'account/login/completed', params: { loginId: 'test-id', success: true } })+'\n');
-      }, 80);
+      }, 240);
     } else result = { type: 'chatgpt', loginId: 'test-id', authUrl: 'https://auth.openai.com/test' };
   }
   else if (method === 'account/login/cancel') { clearTimeout(loginTimer); result = {}; }

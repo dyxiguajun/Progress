@@ -2,6 +2,9 @@ services:
   progress:
     build:
       target: codex
+    environment:
+      PROGRESS_CODEX_TAILNET_OWNER: ${PROGRESS_CODEX_TAILNET_OWNER:-}
+      PROGRESS_CODEX_TAILNET_ORIGIN: ${PROGRESS_CODEX_TAILNET_ORIGIN:-}
     volumes:
       - progress-codex-auth:/codex
     tmpfs:
