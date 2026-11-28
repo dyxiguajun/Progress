@@ -25,6 +25,7 @@
     "@capacitor/filesystem": "^8.0.0",
     "@capacitor/preferences": "^8.0.0",
     "@capacitor/share": "^8.0.0",
+    "@material/web": "2.5.0",
     "@zxing/browser": "^0.2.1",
     "ajv": "^8.17.1",
     "jszip": "^3.10.1",

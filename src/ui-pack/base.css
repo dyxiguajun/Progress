@@ -1,0 +1,117 @@
+/* Load with one profile's tokens.css. Scope with data-ui-system. */
+[data-ui-system] {
+  --ui-motion-quick: var(--ui-duration-quick);
+  --ui-motion-panel: var(--ui-duration-panel);
+  color-scheme: light dark;
+  accent-color: var(--ui-primary);
+  background-color: var(--ui-background);
+  color: var(--ui-text);
+  font-family: var(--ui-font);
+  font-size: var(--ui-body-size);
+  line-height: var(--ui-line-height);
+}
+
+[data-ui-system][data-ui-mode="light"] {
+  color-scheme: light;
+}
+
+[data-ui-system][data-ui-mode="dark"] {
+  color-scheme: dark;
+}
+
+:where([data-ui-system]) .ui-title {
+  font-size: var(--ui-title-size);
+  font-weight: var(--ui-title-weight);
+  line-height: var(--ui-title-line-height);
+  letter-spacing: var(--ui-title-letter-spacing);
+}
+
+:where([data-ui-system]) :is(.ui-surface, .ui-glass) {
+  background-color: var(--ui-surface);
+  color: var(--ui-text);
+  border: 1px solid var(--ui-outline);
+  border-radius: var(--ui-radius-card);
+  padding: var(--ui-space-md);
+}
+
+:where([data-ui-system]) .ui-muted {
+  color: var(--ui-muted);
+  font-size: var(--ui-label-size);
+}
+
+:where([data-ui-system]) .ui-action {
+  --ui-action-background: var(--ui-primary);
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ui-space-xs);
+  min-block-size: var(--ui-target-size);
+  padding: var(--ui-space-xs) var(--ui-space-md);
+  border: 1px solid transparent;
+  border-radius: var(--ui-radius-control);
+  background-color: var(--ui-action-background);
+  background-color: color-mix(in srgb, currentColor var(--ui-state-layer, 0%), var(--ui-action-background));
+  color: var(--ui-on-primary);
+  font: inherit;
+  font-size: var(--ui-label-size);
+  font-weight: var(--ui-label-weight);
+  cursor: pointer;
+  transition: background-color var(--ui-motion-quick) var(--ui-ease-quick);
+}
+
+:where([data-ui-system]) .ui-action[data-ui-variant="secondary"] {
+  --ui-action-background: var(--ui-primary-container);
+  color: var(--ui-on-primary-container);
+}
+
+@media (hover: hover) {
+  :where([data-ui-system]) .ui-action:enabled:hover {
+    --ui-state-layer: 8%;
+  }
+}
+
+:where([data-ui-system]) .ui-action:enabled:active {
+  --ui-state-layer: 14%;
+}
+
+:where([data-ui-system]) .ui-action:disabled {
+  color: var(--ui-muted);
+  background-color: var(--ui-surface);
+  border-color: var(--ui-outline);
+  cursor: default;
+}
+
+:where([data-ui-system]) :focus-visible {
+  outline: 2px solid var(--ui-primary);
+  outline-offset: 3px;
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  :where([data-ui-system]) .ui-glass {
+    background-color: var(--ui-glass);
+    -webkit-backdrop-filter: blur(var(--ui-glass-blur)) saturate(1.15);
+    backdrop-filter: blur(var(--ui-glass-blur)) saturate(1.15);
+  }
+}
+
+:where([data-ui-system][data-ui-transparency="reduced"]) .ui-glass {
+  background-color: var(--ui-surface);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  :where([data-ui-system]) .ui-glass {
+    background-color: var(--ui-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-ui-system] {
+    --ui-motion-quick: 0ms;
+    --ui-motion-panel: 0ms;
+  }
+}

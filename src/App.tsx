@@ -4,8 +4,8 @@ import {useLayoutProfile} from './hooks/useLayoutProfile';
 import {writeLayout} from './core/grid';
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { App as NativeApp } from '@capacitor/app';
-import { Capacitor } from '@capacitor/core';
-import { AlertCircle, ArrowLeft, ArrowRight, Check, FileArchive, FileInput, FileOutput, Grid2X2, LayoutDashboard, Layers3, Menu, Folder, Star, Briefcase, Heart, PanelLeftClose, Pencil, Minus, ArrowUp, ArrowDown, Plus, RefreshCw, Search, Settings, X } from 'lucide-react';
+import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
+import { AlertCircle, ArrowLeft, ArrowRight, Check, FileArchive, FileInput, FileOutput, Grid2X2, LayoutDashboard, Layers3, Menu, Folder, Star, Briefcase, Heart, PanelLeftClose, Pencil, Minus, PaintRoller, Moon, ListOrdered, AlignHorizontalSpaceAround, Percent, ArrowUp, ArrowDown, Plus, RefreshCw, Search, Settings, X } from 'lucide-react';
 import { folderWorkspace, migrateFolders, moveCard, duplicateFolder, reorderFolder } from './core/folders';
 import { builtins, demoWorkspace, emptyWorkspace } from './core/components';
 import { cardsBundle, clone, layoutSizes, colors, compatibleRenderers, defaultConfig, refreshInterval, removeCards, restoreCards, uid, type Card, type Component, type Config, type Instance, type Metric, type Renderer, type Workspace } from './core/model';
@@ -39,6 +39,8 @@ import {GroupDetails} from './ui/GroupDetails';
 import { sizeDescription } from './core/presentation';
 import {DisplayOptions} from './ui/DisplayOptions';
 import {CardPreview} from './ui/CardPreview';
+import { PreferenceAction, PreferenceChoice, PreferenceSwitch, SettingsGroup } from './ui/SettingControls';
+import { saveUiStyle, uiStyles, type UiStyle } from './core/uiStyle';
 
 type Editor = { component: Component; instance?: Instance; card?: Card; appearance?: boolean; provider?: QuotaProvider };
 type View = 'dashboard' | 'components' | 'settings';
@@ -50,9 +52,10 @@ const androidDestinations = [
 const rendererNames: Record<Renderer, string> = { bar: '进度条', ring: '环形', number: '数字 / 状态', quota: '配额组合', fill: '整卡填充' };
 
 
-export function App({ initialWorkspace, storageError }: { initialWorkspace: Workspace; storageError?: string }) {
+export function App({ initialWorkspace, storageError, initialUiStyle }: { initialWorkspace: Workspace; storageError?: string; initialUiStyle: UiStyle }) {
   const profile=useLayoutProfile();
   const android = Capacitor.getPlatform() === 'android';
+  const [uiStyle, setUiStyle] = useState(initialUiStyle);
   const [workspace, setWorkspace] = useState(initialWorkspace);
   const [view, setView] = useState<View>('dashboard');
   const pageMotion=usePageMotion(view);
@@ -102,7 +105,21 @@ export function App({ initialWorkspace, storageError }: { initialWorkspace: Work
     void saveWorkspace(workspace).then(() => setPersistError('')).catch(() => setPersistError('保存失败，请导出备份并检查设备存储空间。'));
   }, [workspace, persistEnabled]);
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(null), toast.undo ? 10000 : 4500); return () => clearTimeout(timer); }, [toast]);
-  useEffect(() => { document.documentElement.dataset.theme = workspace.theme; }, [workspace.theme]);
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.theme = workspace.theme;
+    if (android) {
+      root.dataset.uiSystem = uiStyle;
+      if (workspace.theme === 'system') delete root.dataset.uiMode;
+      else root.dataset.uiMode = workspace.theme;
+    }
+  }, [android, uiStyle, workspace.theme]);
+  useEffect(() => {
+    if (!android) return;
+    const mode = workspace.theme === 'dark' ? SystemBarsStyle.Dark
+      : workspace.theme === 'light' ? SystemBarsStyle.Light : SystemBarsStyle.Default;
+    void SystemBars.setStyle({ style: mode }).catch(() => {});
+  }, [android, workspace.theme]);
   useEffect(() => { if (!workspace.folders?.some(f => f.id === folderId)) setFolderId(workspace.folders?.[0]?.id ?? 'default'); }, [workspace.folders, folderId]);
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
@@ -209,8 +226,8 @@ export function App({ initialWorkspace, storageError }: { initialWorkspace: Work
   return <div className={`app-shell ${collapsed ? 'sidebar-collapsed' : ''}`}>
     {sidebarPresence.present && <button className={`sidebar-shade ${sidebarPresence.closing ? 'is-leaving' : ''}`} aria-label="关闭导航" onClick={() => setMobileSidebar(false)}/>}
     <aside ref={sidebarSurface} className={`sidebar ${mobileSidebar ? 'is-open' : ''} ${folderEditing ? 'is-folder-editing' : ''}`}>
-      <div className="brand-row"><a className="brand" href="#" onClick={event => { event.preventDefault(); selectView('dashboard'); }}><div className="brand-mark"><i/><i/><i/></div><strong>进度</strong></a>
-        {!folderEditing && <button className="sidebar-toggle icon-button" aria-label={mobileSidebar ? '关闭文件夹' : collapsed ? '展开侧栏' : '收起侧栏'} onClick={() => mobileSidebar ? setMobileSidebar(false) : setCollapsed(!collapsed)}><PanelLeftClose size={20}/></button>}</div>
+      <div className="brand-row"><a className="brand" href="#" onClick={event => { event.preventDefault(); selectView('dashboard'); }}><div className="brand-mark"><i/><i/><i/></div><strong>{android && mobileSidebar ? '文件夹' : '进度'}</strong></a>
+        {!folderEditing && <button className="sidebar-toggle icon-button" aria-label={mobileSidebar ? '关闭文件夹' : collapsed ? '展开侧栏' : '收起侧栏'} onClick={() => mobileSidebar ? setMobileSidebar(false) : setCollapsed(!collapsed)}>{android && mobileSidebar ? <X size={20}/> : <PanelLeftClose size={20}/>}</button>}</div>
       <nav aria-label="文件夹">{workspace.folders?.map(folder => { const Icon = {folder:Folder,star:Star,briefcase:Briefcase,heart:Heart}[folder.icon]; return <div className="folder-nav-row" key={folder.id}>
 
         <button className={`folder-main ${view === 'dashboard' && folderId === folder.id ? 'active' : ''}`} aria-current={view === 'dashboard' && folderId === folder.id ? 'page' : undefined} title={folder.name} aria-label={folderEditing ? `编辑文件夹 ${folder.name}` : folder.name} onClick={() => {if (folderEditing) {setRemovingFolder(null);setFolderEditor(folder.id);} else {setFolderId(folder.id);selectView('dashboard');}}} onContextMenu={event => {event.preventDefault();setRemovingFolder(null);setFolderEditor(folder.id);}}><Icon size={20} style={{color:folder.color}}/><FolderName name={folder.name}/></button>
@@ -220,7 +237,7 @@ export function App({ initialWorkspace, storageError }: { initialWorkspace: Work
     </aside>
     <main ref={pageMotion.ref} className="main">
       <header className={`topbar toolbar-${toolbar.phase}${view === 'dashboard' ? '' : ' management-topbar'}`}>
-        <div className="breadcrumb">{view !== 'dashboard' ? <button className="icon-button management-back" aria-label="返回工作区" onClick={() => selectView('dashboard')}><ArrowLeft size={20}/></button> : <button className="icon-button mobile-menu" aria-label="打开文件夹" onClick={() => setMobileSidebar(true)}><Menu size={20}/></button>}{view==='dashboard'&&currentFolder&&(()=>{const Icon={folder:Folder,star:Star,briefcase:Briefcase,heart:Heart}[currentFolder.icon];return <Icon className="breadcrumb-icon" size={20} style={{color:currentFolder.color}}/>;})()}<h1>{title}</h1></div>
+        <div className="breadcrumb">{view !== 'dashboard' ? <button className="icon-button management-back" aria-label="返回工作区" onClick={() => selectView('dashboard')}><ArrowLeft size={20}/></button> : <button className="icon-button mobile-menu" aria-label="打开文件夹" onClick={() => setMobileSidebar(true)}><Menu size={20}/></button>}{view==='dashboard'&&currentFolder&&(()=>{const Icon={folder:Folder,star:Star,briefcase:Briefcase,heart:Heart}[currentFolder.icon];return <Icon className="breadcrumb-icon" size={20} style={{color:currentFolder.color}}/>;})()}<h1 className={android ? 'ui-title' : undefined}>{title}</h1></div>
         {view === 'dashboard' && <>
           <div className="toolbar-search" inert={!toolbar.normal || layoutEditing}>
             {toolbar.normal && <button className="search-trigger toolbar-control" aria-label="搜索卡片" title="搜索所有卡片（⌘K / Ctrl+K）" onClick={() => setSearchOpen(true)}><span data-shared="search-icon"><Search size={20}/></span><span data-shared="search-input">搜索…</span><kbd>⌘K</kbd></button>}
@@ -266,14 +283,47 @@ export function App({ initialWorkspace, storageError }: { initialWorkspace: Work
           </ul> : <p className="section-empty">{componentQuery ? '没有匹配的组件' : '尚无已安装组件'}</p>}
         </div>}
         {view === 'settings' && <div ref={settingsSurface} className="settings-content">
-          <section className="settings-panel"><h2>显示与布局</h2><div className="settings-row"><strong>外观</strong><div className="segmented" role="group" aria-label="外观">{(['system', 'light', 'dark'] as const).map(theme => <button key={theme} aria-pressed={workspace.theme === theme} className={workspace.theme === theme ? 'selected' : ''} onClick={() => setWorkspace({ ...workspace, theme })}>{theme === 'system' ? '跟随系统' : theme === 'light' ? '浅色' : '深色'}</button>)}</div></div>
+          {android ? <>
+            <SettingsGroup title="外观">
+              <PreferenceChoice Icon={PaintRoller} title="界面风格" description="应用的导航、菜单和控件"
+                value={uiStyle} options={uiStyles} onChange={next => {
+                  setUiStyle(next);
+                  void saveUiStyle(next).catch(() => notify('界面风格未保存，请重试。', true));
+                }}/>
+              <PreferenceChoice Icon={Moon} title="配色模式" value={workspace.theme}
+                options={[{value:'system',label:'跟随系统'},{value:'light',label:'浅色'},{value:'dark',label:'深色'}] as const}
+                onChange={theme => setWorkspace(current => ({ ...current, theme }))}/>
+            </SettingsGroup>
+            <SettingsGroup title="工作区布局">
+              <PreferenceChoice Icon={ListOrdered} title="排列方向" value={workspace.scrollDirection ?? 'vertical'}
+                options={[{value:'vertical',label:'竖向'},{value:'horizontal',label:'横向'}] as const}
+                onChange={scrollDirection => setWorkspace(current => ({ ...current, scrollDirection }))}/>
+              <PreferenceSwitch style={uiStyle} Icon={AlignHorizontalSpaceAround} title="自动填补空位"
+                description="移动或移除卡片后补齐空位" checked={workspace.autoFill !== false}
+                onChange={autoFill => setWorkspace(current => ({ ...current, autoFill }))}/>
+              <PreferenceSwitch style={uiStyle} Icon={Percent} title="组合卡片百分比"
+                description="可在单个组合中调整" checked={workspace.groupValues !== false}
+                onChange={groupValues => setWorkspace(current => ({ ...current, groupValues }))}/>
+            </SettingsGroup>
+          </> : (<section className="settings-panel"><h2>显示与布局</h2><div className="settings-row"><strong>外观</strong><div className="segmented" role="group" aria-label="外观">{(['system', 'light', 'dark'] as const).map(theme => <button key={theme} aria-pressed={workspace.theme === theme} className={workspace.theme === theme ? 'selected' : ''} onClick={() => setWorkspace({ ...workspace, theme })}>{theme === 'system' ? '跟随系统' : theme === 'light' ? '浅色' : '深色'}</button>)}</div></div>
           <div className="settings-row"><strong>排列方向</strong><div className="segmented" role="group" aria-label="排列方向">{(['vertical','horizontal'] as const).map(direction=><button key={direction} aria-pressed={(workspace.scrollDirection??'vertical')===direction} className={(workspace.scrollDirection??'vertical')===direction?'selected':''} onClick={()=>setWorkspace({...workspace,scrollDirection:direction})}>{direction==='vertical'?'竖向':'横向'}</button>)}</div></div>
           <label className="settings-row"><div><strong>自动填补空位</strong><span>移动或移除卡片后补齐空位。</span></div><input className="ios-switch" role="switch" aria-label="自动填补空位" type="checkbox" checked={workspace.autoFill !== false} onChange={e => setWorkspace({...workspace, autoFill:e.target.checked})}/></label>
-          <label className="settings-row"><div><strong>组合卡片百分比</strong><span>可在单个组合中调整。</span></div><input className="ios-switch" role="switch" aria-label="组合卡片显示百分比" type="checkbox" checked={workspace.groupValues!==false} onChange={event=>setWorkspace({...workspace,groupValues:event.target.checked})}/></label></section>
-          <section className="settings-panel"><h2>已安装组件</h2><div className="settings-row"><strong>{installedComponents.length} 个组件</strong><button className="button secondary" onClick={() => selectView('components')}>管理组件</button></div></section>
+          <label className="settings-row"><div><strong>组合卡片百分比</strong><span>可在单个组合中调整。</span></div><input className="ios-switch" role="switch" aria-label="组合卡片显示百分比" type="checkbox" checked={workspace.groupValues!==false} onChange={event=>setWorkspace({...workspace,groupValues:event.target.checked})}/></label></section>)}
+          {android ? (
+            <SettingsGroup title="组件">
+              <PreferenceAction Icon={Layers3} title="管理组件" onClick={() => selectView('components')}/>
+            </SettingsGroup>
+          ) : (<section className="settings-panel"><h2>已安装组件</h2><div className="settings-row"><strong>{installedComponents.length} 个组件</strong><button className="button secondary" onClick={() => selectView('components')}>管理组件</button></div></section>)}
           <section className="settings-panel"><h2>连接</h2>{!workspace.connections?.length && <p className="section-empty">暂无连接</p>}{workspace.connections?.map(connection=>{const instance=workspace.instances.find(i=>i.connectionIds?.includes(connection.id));const card=workspace.cards.find(c=>c.instanceId===instance?.id);return <div className="settings-row" key={connection.id}><div><strong>{connection.label}</strong><span>{connection.kind==='relay'?'设备中继':'直接连接'} · {connection.reconnect?'等待重连':connection.method} · 优先级 {connection.priority}</span></div>{card&&<button className="button secondary" onClick={()=>editCard(card)}>管理连接</button>}</div>;})}</section>
           <ConnectionSettings workspace={workspace} onRestore={setIncoming} onConnectCodex={() => { const codex = builtins.find(component => component.manifest.id === 'dev.progress.codex-usage'); if (codex) selectComponent(codex); }}/>
-          <section className="settings-panel"><h2>数据迁移</h2><div className="settings-row"><strong>导出工作区</strong><button className="button secondary" onClick={() => openExport()}><FileOutput size={17}/>导出</button></div><div className="settings-row"><strong>导入工作区 / 卡片</strong><button className="button secondary" onClick={() => setImportModal(true)}><FileInput size={17}/>导入</button></div><div className="settings-row"><strong>示例卡片</strong>{demoIds.length ? <button className="button secondary" onClick={() => deleteCards(demoIds, '已移除示例卡片。')}>移除示例</button> : <button className="button secondary" onClick={addExamples}>查看示例</button>}</div></section>
+          {android ? (
+            <SettingsGroup title="数据迁移">
+              <PreferenceAction Icon={FileOutput} title="导出工作区" onClick={() => openExport()}/>
+              <PreferenceAction Icon={FileInput} title="导入工作区或卡片" onClick={() => setImportModal(true)}/>
+              <PreferenceAction Icon={Grid2X2} title={demoIds.length ? '移除示例' : '查看示例'}
+                onClick={demoIds.length ? () => deleteCards(demoIds, '已移除示例卡片。') : addExamples}/>
+            </SettingsGroup>
+          ) : (<section className="settings-panel"><h2>数据迁移</h2><div className="settings-row"><strong>导出工作区</strong><button className="button secondary" onClick={() => openExport()}><FileOutput size={17}/>导出</button></div><div className="settings-row"><strong>导入工作区 / 卡片</strong><button className="button secondary" onClick={() => setImportModal(true)}><FileInput size={17}/>导入</button></div><div className="settings-row"><strong>示例卡片</strong>{demoIds.length ? <button className="button secondary" onClick={() => deleteCards(demoIds, '已移除示例卡片。')}>移除示例</button> : <button className="button secondary" onClick={addExamples}>查看示例</button>}</div></section>)}
           <section className="settings-panel danger-panel"><h2>危险操作</h2><div className="settings-row"><div><strong>创建空工作区</strong><span>清空卡片和连接，保留已安装组件。</span></div><button className="button secondary danger" onClick={() => setConfirmReset(true)}>清空</button></div></section>
           <details className="advanced-details about-app"><summary>关于 Progress</summary><p>v0.6.5 · 数据保存在当前设备。</p><p>工作区格式 progress/workspace/v1 · {workspace.folders?.length ?? 1} 个文件夹，{workspace.instances.length} 个实例。</p></details>
         </div>}

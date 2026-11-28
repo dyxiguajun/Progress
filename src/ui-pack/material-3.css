@@ -1,0 +1,38 @@
+/* Local web adaptation. Palette and dimensions are documented in DESIGN.md. */
+[data-ui-system="material-3"] {
+  --ui-background: light-dark(#F8F6FC, #171421);
+  --ui-surface: light-dark(#F0ECF8, #262232);
+  --ui-text: light-dark(#231F31, #F4ECFF);
+  --ui-muted: light-dark(#5C556A, #CFC4DF);
+  --ui-primary: light-dark(#5B4597, #CFBEFF);
+  --ui-on-primary: light-dark(#FFFFFF, #2D1B60);
+  --ui-primary-container: light-dark(#E9DEFF, #423465);
+  --ui-on-primary-container: light-dark(#322360, #F0E4FF);
+  --ui-outline: light-dark(#DBD2E7, #514760);
+  --ui-glass: light-dark(rgba(245, 241, 252, 0.94), rgba(34, 29, 49, 0.94));
+
+  --ui-font: Roboto, system-ui, sans-serif;
+  --ui-body-size: 1rem;
+  --ui-line-height: 1.5;
+  --ui-title-size: 2rem;
+  --ui-title-weight: 600;
+  --ui-title-line-height: 1.2;
+  --ui-title-letter-spacing: -0.02em;
+  --ui-label-size: 0.875rem;
+  --ui-label-weight: 600;
+
+  --ui-radius-control: 9999px;
+  --ui-radius-card: 1.25rem;
+  --ui-radius-pill: 9999px;
+  --ui-space-xs: 0.25rem;
+  --ui-space-sm: 0.5rem;
+  --ui-space-md: 1rem;
+  --ui-space-lg: 1.5rem;
+  --ui-target-size: 3rem;
+
+  --ui-duration-quick: 150ms;
+  --ui-duration-panel: 300ms;
+  --ui-ease-quick: cubic-bezier(0.2, 0, 0, 1);
+  --ui-ease-panel: cubic-bezier(0.2, 0, 0, 1);
+  --ui-glass-blur: 14px;
+}
