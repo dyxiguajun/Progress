@@ -2,7 +2,7 @@ import { ConnectionSettings } from './ui/ServerWorkspace';
 import {extensionAvailable,extensionRequest} from './core/extension';
 import {useLayoutProfile} from './hooks/useLayoutProfile';
 import {writeLayout} from './core/grid';
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { App as NativeApp } from '@capacitor/app';
 import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { AlertCircle, ArrowLeft, ArrowRight, Check, FileArchive, FileInput, FileOutput, Grid2X2, LayoutDashboard, Layers3, Menu, Folder, Star, Briefcase, Heart, PanelLeftClose, Pencil, Minus, PaintRoller, Moon, ListOrdered, AlignHorizontalSpaceAround, Percent, ArrowUp, ArrowDown, Plus, RefreshCw, Search, Settings, X } from 'lucide-react';
@@ -52,7 +52,10 @@ const androidDestinations = [
 const rendererNames: Record<Renderer, string> = { bar: '进度条', ring: '环形', number: '数字 / 状态', quota: '配额组合', fill: '整卡填充' };
 
 
-export function App({ initialWorkspace, storageError, initialUiStyle }: { initialWorkspace: Workspace; storageError?: string; initialUiStyle: UiStyle }) {
+export function App({ initialWorkspace, storageError, initialUiStyle, hosted }: {
+  initialWorkspace: Workspace; storageError?: string; initialUiStyle: UiStyle;
+  hosted?: { persist: (next: Workspace) => Promise<void>; settings: ReactNode; menu?: ReactNode };
+}) {
   const profile=useLayoutProfile();
   const android = Capacitor.getPlatform() === 'android';
   const [uiStyle, setUiStyle] = useState(initialUiStyle);
@@ -100,10 +103,15 @@ export function App({ initialWorkspace, storageError, initialUiStyle }: { initia
   useEffect(() => { if (toolbar.phase === 'editing' && toolbarFocus.current) doneRef.current?.focus(); else if (toolbar.phase === 'normal' && toolbarFocus.current) { document.querySelector<HTMLButtonElement>('.search-trigger')?.focus(); toolbarFocus.current = false; } }, [toolbar.phase]);
   useEffect(() => { if (!focusedCard) return; const timer = setTimeout(() => setFocusedCard(null), 2400); return () => clearTimeout(timer); }, [focusedCard]);
   const notify = (message: string, error = false) => setToast({ message, error });
+  const persist = hosted?.persist ?? saveWorkspace;
   useEffect(() => {
     if (!persistEnabled) return;
-    void saveWorkspace(workspace).then(() => setPersistError('')).catch(() => setPersistError('保存失败，请导出备份并检查设备存储空间。'));
-  }, [workspace, persistEnabled]);
+    let current = true;
+    void persist(workspace).then(() => { if (current) setPersistError(''); }).catch(error => {
+      if (current) setPersistError(hosted ? error.message : '保存失败，请导出备份并检查设备存储空间。');
+    });
+    return () => { current = false; };
+  }, [workspace, persistEnabled, persist, !!hosted]);
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(null), toast.undo ? 10000 : 4500); return () => clearTimeout(timer); }, [toast]);
   useEffect(() => {
     const root = document.documentElement;
@@ -247,6 +255,7 @@ export function App({ initialWorkspace, storageError, initialUiStyle }: { initia
               <button className="icon-button toolbar-control" title="刷新" aria-label="刷新数据" aria-busy={!!manualRefreshing} disabled={!!manualRefreshing || !online && workspace.instances.some(instance => instance.networkConsent)} onClick={() => refresh()}><RefreshCw size={20} className={manualRefreshing ? 'spin' : ''}/></button>
               <button className="icon-button toolbar-control dashboard-settings" aria-label="设置" title="设置" onClick={() => selectView('settings')}><Settings size={19}/></button>
               <div className="add-wrap toolbar-control"><button data-operation-trigger="add" className="button primary add-button" aria-label="添加" onClick={() => setAddMenu(true)} aria-expanded={addMenu}><span data-shared="add-icon"><Plus size={18}/></span><span>添加</span></button></div>
+              {hosted?.menu}
             </div>}
             {toolbar.done && <button ref={doneRef} className="button primary layout-done" disabled={toolbar.phase === 'to-normal'} onClick={() => {toolbarFocus.current = true; editLayout(false);}}><Check size={20}/><span>完成</span></button>}
           </div>
@@ -315,7 +324,7 @@ export function App({ initialWorkspace, storageError, initialUiStyle }: { initia
             </SettingsGroup>
           ) : (<section className="settings-panel"><h2>已安装组件</h2><div className="settings-row"><strong>{installedComponents.length} 个组件</strong><button className="button secondary" onClick={() => selectView('components')}>管理组件</button></div></section>)}
           <section className="settings-panel"><h2>连接</h2>{!workspace.connections?.length && <p className="section-empty">暂无连接</p>}{workspace.connections?.map(connection=>{const instance=workspace.instances.find(i=>i.connectionIds?.includes(connection.id));const card=workspace.cards.find(c=>c.instanceId===instance?.id);return <div className="settings-row" key={connection.id}><div><strong>{connection.label}</strong><span>{connection.kind==='relay'?'设备中继':'直接连接'} · {connection.reconnect?'等待重连':connection.method} · 优先级 {connection.priority}</span></div>{card&&<button className="button secondary" onClick={()=>editCard(card)}>管理连接</button>}</div>;})}</section>
-          <ConnectionSettings workspace={workspace} onRestore={setIncoming} onConnectCodex={() => { const codex = builtins.find(component => component.manifest.id === 'dev.progress.codex-usage'); if (codex) selectComponent(codex); }}/>
+          {hosted?.settings ?? <ConnectionSettings workspace={workspace} onRestore={setIncoming} onConnectCodex={() => { const codex = builtins.find(component => component.manifest.id === 'dev.progress.codex-usage'); if (codex) selectComponent(codex); }}/>}
           {android ? (
             <SettingsGroup title="数据迁移">
               <PreferenceAction Icon={FileOutput} title="导出工作区" onClick={() => openExport()}/>

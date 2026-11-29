@@ -1,0 +1,11 @@
+services:
+  progress:
+    environment:
+      PROGRESS_TASKS_CONFIG_FILE: /run/progress-tasks.json
+    volumes:
+      - type: bind
+        source: ${PROGRESS_TASKS_CONFIG:?Set PROGRESS_TASKS_CONFIG to the tasks configuration file}
+        target: /run/progress-tasks.json
+        read_only: true
+        bind:
+          create_host_path: false

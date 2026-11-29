@@ -626,8 +626,9 @@ nav button:hover { background: var(--input); }nav button.active { background: va
 .surface-progress .metric-label,.surface-progress .metric-details,.surface-progress .secondary {color:color-mix(in srgb,var(--ink) 80%,var(--panel));}
 .metric-headline[data-shared] {width:max-content;max-width:100%;}
 .card-header h2[data-shared] {flex:0 1 auto;}
-.grid-slot .metric-footer,.grid-slot .quota-footer {height:24px;overflow:hidden;}
-.grid-slot .layout-compact .metric-footer,.grid-slot .quota-compact .quota-footer {height:12px;}
+.grid-slot .metric-footer {height:auto;min-height:31px;overflow:visible;}
+.grid-slot .quota-footer {height:auto;min-height:28px;overflow:visible;}
+.grid-slot .layout-compact .metric-footer,.grid-slot .quota-compact .quota-footer {min-height:12px;}
 .grid-slot .metric-footer .metric-details,.grid-slot .quota-footer .quota-reset-time {display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
 .grid-slot .metric-footer .metric-details>span {display:inline;}
 .grid-slot .metric-footer .metric-details>span+span::before {content:' · ';}

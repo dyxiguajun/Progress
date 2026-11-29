@@ -3,7 +3,7 @@ services:
     build: .
     restart: unless-stopped
     ports:
-      - "127.0.0.1:8787:8787"
+      - "127.0.0.1:${PROGRESS_PORT:-8787}:8787"
     environment:
       PROGRESS_API_ONLY: ${PROGRESS_API_ONLY:-0}
       PROGRESS_TOKEN: ${PROGRESS_TOKEN:?Set PROGRESS_TOKEN in the local .env file}

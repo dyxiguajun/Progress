@@ -14,7 +14,7 @@
     "extension:build": "node scripts/build-extension.mjs",
     "server:build": "vite build --config server/vite.config.ts",
     "server": "node server-dist/index.js",
-    "server:test": "node --test server/smoke.mjs"
+    "server:test": "node --test server/*smoke.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.0.0",

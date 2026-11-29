@@ -4,6 +4,9 @@ import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from '
 import { extname, resolve, sep } from 'node:path';
 import { portableWorkspace } from '../src/core/packages';
 import { createHostedCodex } from './codex';
+import { createAccounts } from './accounts';
+import { createHostedTasks } from './tasks';
+import { error, json, readBody } from './http';
 import { assertWorkspace } from '../src/core/validation';
 
 const maxBytes = 2 * 1024 * 1024;
@@ -11,7 +14,8 @@ const hash = (value: string | Buffer) => createHash('sha256').update(value).dige
 const token = (process.env.PROGRESS_TOKEN_FILE
   ? readFileSync(process.env.PROGRESS_TOKEN_FILE, 'utf8').trim()
   : process.env.PROGRESS_TOKEN) ?? '';
-if (!/^[a-f0-9]{64}$/.test(token)) throw new Error('Set PROGRESS_TOKEN to 32 random bytes encoded as lowercase hex.');
+const accountsOrigin = process.env.PROGRESS_ACCOUNTS_ORIGIN;
+if (!accountsOrigin && !/^[a-f0-9]{64}$/.test(token)) throw new Error('Set PROGRESS_TOKEN to 32 random bytes encoded as lowercase hex.');
 const credential = hash(`Bearer ${token}`);
 const tailnetOwner = process.env.PROGRESS_CODEX_TAILNET_OWNER?.trim().toLowerCase();
 const tailnetUrl = process.env.PROGRESS_CODEX_TAILNET_ORIGIN
@@ -45,31 +49,19 @@ const types: Record<string, string> = {
   '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2'
 };
 mkdirSync(data, { recursive: true, mode: 0o700 });
+const tasksFile = process.env.PROGRESS_TASKS_CONFIG_FILE;
+if (accountsOrigin && (tasksFile || process.env.PROGRESS_CODEX === '1')) throw new Error('Run account mode separately from private Codex and task integrations.');
+const accounts = accountsOrigin ? createAccounts(data, accountsOrigin) : undefined;
+const tasks = tasksFile ? createHostedTasks(tasksFile, data, token) : undefined;
 const codex = process.env.PROGRESS_CODEX === '1' ? createHostedCodex() : undefined;
 
-function readWorkspace() {
-  try { return readFileSync(file); }
+function readWorkspace(workspaceFile: string) {
+  try { return readFileSync(workspaceFile); }
   catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
 }
 
 function version(bytes: Buffer | undefined) {
   return `"${bytes ? hash(bytes).toString('hex') : 'empty'}"`;
-}
-
-function error(res: ServerResponse, status: number, code: string) {
-  res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: code }));
-}
-
-async function readBody(req: IncomingMessage) {
-  const chunks: Buffer[] = [];
-  let length = 0;
-  // Preserve the response stream when an oversized chunk is rejected.
-  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
-    length += chunk.length;
-    if (length > maxBytes) return undefined;
-    chunks.push(chunk);
-  }
-  return Buffer.concat(chunks).toString('utf8');
 }
 
 async function handle(req: IncomingMessage, res: ServerResponse) {
@@ -78,8 +70,23 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Content-Security-Policy', "frame-ancestors 'none'; object-src 'none'; base-uri 'none'; script-src 'self' 'unsafe-eval'");
   const path = (req.url ?? '').split('?')[0];
+  if (accounts) {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+    if (req.headers['x-forwarded-proto'] === 'http') {
+      return res.writeHead(308, { Location: accounts.origin.origin + (req.url?.startsWith('/') ? req.url : '/') }).end();
+    }
+  }
   if (path === '/api/v1/health' && req.method === 'GET') {
-    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ service: 'progress', api: 1, ...(codex ? { codex: true, ...(tailnetCodexAccess(req) ? { codexAccess: 'tailnet' } : {}) } : {}) }));
+    json(res, 200, {
+      service: 'progress', api: 1,
+      ...(tasks ? { tasks: true } : {}),
+      ...(codex ? { codex: true, ...(tailnetCodexAccess(req) ? { codexAccess: 'tailnet' } : {}) } : {})
+    });
+    return;
+  }
+
+  if (accounts && path.startsWith('/api/v1/auth/')) {
+    await accounts.handle(req, res, path.slice('/api/v1/auth'.length));
     return;
   }
 
@@ -89,10 +96,19 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     return;
   }
 
+  const tasksPath = '/api/v1/tasks';
+  if (tasks && (path === tasksPath || path.startsWith(tasksPath + '/'))) {
+    await tasks.handle(req, res, path.slice(tasksPath.length));
+    return;
+  }
+
   if (path === '/api/v1/workspace') {
-    if (!timingSafeEqual(credential, hash(req.headers.authorization ?? ''))) return error(res, 401, 'unauthorized');
+    const owner = accounts?.user(req);
+    if (accounts ? !owner : !timingSafeEqual(credential, hash(req.headers.authorization ?? ''))) return error(res, 401, 'unauthorized');
+    if (accounts && req.headers['x-progress-account'] !== owner?.id) return error(res, 403, 'account_changed');
+    const workspaceFile = accounts && owner ? accounts.workspaceFile(owner) : file;
     if (req.method === 'GET' || req.method === 'HEAD') {
-      const bytes = readWorkspace();
+      const bytes = readWorkspace(workspaceFile);
       res.writeHead(200, { 'Content-Type': 'application/json', ETag: version(bytes) }).end(req.method === 'HEAD' ? undefined : bytes ?? 'null');
       return;
     }
@@ -100,9 +116,10 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       res.setHeader('Allow', 'GET, HEAD, PUT');
       return error(res, 405, 'method_not_allowed');
     }
+    if (accounts && !accounts.trustedMutation(req)) return error(res, 403, 'origin_rejected');
     if (!req.headers['if-match']) return error(res, 428, 'revision_required');
     if (req.headers['content-type']?.split(';')[0].trim() !== 'application/json') return error(res, 415, 'unsupported_media_type');
-    const text = Number(req.headers['content-length']) > maxBytes ? undefined : await readBody(req);
+    const text = await readBody(req, maxBytes);
     if (text === undefined) {
       res.setHeader('Connection', 'close');
       return error(res, 413, 'workspace_too_large');
@@ -118,11 +135,12 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     if (bytes.length > maxBytes) return error(res, 413, 'workspace_too_large');
 
     // One process owns the data directory. No await between checking and replacing.
-    if (req.headers['if-match'] !== version(readWorkspace())) return error(res, 412, 'revision_changed');
-    const temporary = `${file}.tmp`;
+    if (accounts && accounts.user(req)?.id !== owner?.id) return error(res, 401, 'unauthorized');
+    if (req.headers['if-match'] !== version(readWorkspace(workspaceFile))) return error(res, 412, 'revision_changed');
+    const temporary = `${workspaceFile}.tmp`;
     try {
       writeFileSync(temporary, bytes, { mode: 0o600, flush: true });
-      renameSync(temporary, file);
+      renameSync(temporary, workspaceFile);
     } finally {
       try { unlinkSync(temporary); }
       catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
@@ -131,6 +149,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     return;
   }
 
+  if (accounts && path === '/' && req.method === 'GET') res.setHeader('X-Progress-Accounts', '1');
   if (!assets || (req.method !== 'GET' && req.method !== 'HEAD')) return error(res, 404, 'not_found');
   const asset = resolve(assets, '.' + (path === '/' ? '/index.html' : path));
   const type = Object.hasOwn(types, extname(asset)) ? types[extname(asset)] : undefined;
@@ -139,7 +158,10 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   }
   try {
     const bytes = readFileSync(asset);
-    res.writeHead(200, { 'Content-Type': type, 'Content-Length': bytes.length }).end(req.method === 'HEAD' ? undefined : bytes);
+    const body = accounts && asset === resolve(assets, 'index.html')
+      ? Buffer.from(bytes.toString('utf8').replace('<head>', '<head><meta name="progress-accounts" content="1">'))
+      : bytes;
+    res.writeHead(200, { 'Content-Type': type, 'Content-Length': body.length }).end(req.method === 'HEAD' ? undefined : body);
   } catch (cause) {
     if ((cause as NodeJS.ErrnoException).code === 'ENOENT') return error(res, 404, 'not_found');
     throw cause;
@@ -158,4 +180,7 @@ server.listen(Number(process.env.PORT ?? 8787), process.env.HOST ?? '127.0.0.1',
   console.log('Progress server ready', server.address());
 });
 
-if (codex) for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => { codex.stop(); server.close(); });
+if (tasks || codex || accounts) for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => {
+  codex?.stop();
+  server.close(() => { tasks?.close(); accounts?.close(); });
+});

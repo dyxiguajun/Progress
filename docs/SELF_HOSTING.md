@@ -12,7 +12,7 @@ docker compose up --build -d
 docker compose ps
 ```
 
-打开 `http://127.0.0.1:8787/`，在设置页输入生成的令牌。NAS 与服务器默认只绑定主机回环地址。远程访问可用 SSH 隧道，或在该地址前部署 HTTPS 反向代理，再通过 Tailscale ACL 或防火墙限制访问。代理应将 Web 和 API 转给同一实例，并保留 `Authorization`、`If-Match`、`ETag`。避免在代理日志里记录请求头和工作区内容。
+打开 `http://127.0.0.1:8787/`，在设置页输入生成的令牌。NAS 与服务器默认只绑定主机回环地址。可用 `PROGRESS_PORT` 修改 Compose 的主机端口。远程访问可用 SSH 隧道，或在该地址前部署 HTTPS 反向代理，再通过 Tailscale ACL 或防火墙限制访问。代理应将 Web 和 API 转给同一实例，并保留 `Authorization`、`If-Match`、`ETag`。避免在代理日志里记录请求头和工作区内容。
 
 更新前备份名为 `progress-data` 的 Docker 数据卷。数据文件为 `workspace.json`，部署一个进程并独占数据目录。NAS 可用本机数据卷或本机文件系统的专用目录，挂载到 `/data` 时容器用户 UID 65532 需有写权限。用 `docker compose down` 停止服务，删除卷会删除备份槽。
 
@@ -40,13 +40,102 @@ PROGRESS_TOKEN_FILE=/path/to/private/progress-token pnpm server
 
 工作区请求使用 `Authorization: Bearer <token>`。写入时使用 `Content-Type: application/json` 和 `If-Match: <ETag>`（保留引号）。空槽返回 `"empty"`。上限 2 MiB。服务端沿用 `progress/workspace/v1` 验证与可移植转换。写入冲突返回 `412`，客户端先重新读取并确认后再提交。在 Web 端从备份恢复会进入现有的导入确认流程。
 
-设备凭据、Codex 账户选择和网络采集授权沿用本地导入导出规则。API 不发起网络采集或执行组件代码。主动采集仍由原有客户端或扩展处理。浏览器端使用部署实例的同源地址。Compose 部署可在 `.env` 增加 `PROGRESS_API_ONLY=1` 关闭 Web 页面。其他客户端使用 TLS 保护令牌，将令牌存在平台的凭据存储中。
+设备凭据、Codex 账户选择和网络采集授权沿用本地导入导出规则。工作区 API 只处理备份。原有 HTTP 数据源仍由客户端或扩展采集。浏览器端使用部署实例的同源地址。Compose 部署可在 `.env` 增加 `PROGRESS_API_ONLY=1` 关闭 Web 页面。其他客户端使用 TLS 保护令牌，将令牌存在平台的凭据存储中。
 
 ## 安全部署边界
 
 服务监听回环地址，使用独立随机令牌，API 禁止缓存，写入需带当前版本。运行镜像使用 Distroless Node.js。容器用无特权账户、只读根文件系统和独立可写数据卷。运行镜像不含 Vite 开发服务、桌面 Agent 或配对监听器入口。Web 的 Schema 校验库在运行时生成验证函数，因此 Web CSP 当前允许 `unsafe-eval`。
 
-备份 JSON 以明文保存，管理员应保护数据目录、备份和部署环境。可移植检查覆盖已知配置凭据字段及常见敏感 URL 参数，用户仍需避免把私密数据写入卡片、组件定义和源地址。每个令牌可以读取并替换整个备份。这个版本没有多人权限、自动同步或后台作业调度。
+备份 JSON 以明文保存，管理员应保护数据目录、备份和部署环境。可移植检查覆盖已知配置凭据字段及常见敏感 URL 参数，用户仍需避免把私密数据写入卡片、组件定义和源地址。每个令牌可以读取并替换整个备份。工作区备份面向单个所有者，保存与恢复均由用户发起。
+
+## 托管账号与注册
+
+账号模式把单令牌备份换成多用户登录，每个账号的工作区保存在数据卷的 `accounts/workspaces/` 下。入口是 `compose.accounts.yaml`，必须配置准确的 HTTPS 源地址和首个管理员：
+
+```sh
+PROGRESS_ACCOUNTS_ORIGIN=https://progress.example.com \
+PROGRESS_ADMIN_USERNAME=admin \
+PROGRESS_ADMIN_PASSWORD_HASH_FILE=/path/to/admin.hash \
+docker compose -f compose.accounts.yaml up --build -d
+```
+
+管理员密码以 `盐:哈希` 文件提供，用 `node -e "const {scryptSync,randomBytes}=require('node:crypto');const s=randomBytes(16);console.log(s.toString('hex')+':'+scryptSync(process.argv[1],s,64).toString('hex'))" '你的密码'` 生成，文件只发给部署机。账号模式与 Codex、任务上报模式互斥，需要独立实例。
+
+访客打开站点会看到示例工作区和登录入口。注册需要用户名、邮箱和密码（至少 8 个字符，输入两遍）。邮箱验证功能当前处于维护状态，注册后直接使用，界面会标注邮箱未验证。登录支持用户名或邮箱。登录后顶栏右侧的账号菜单提供更改密码和退出登录，管理员另有用户管理（添加、停用、重置密码）。会话保存在 `__Host-` 前缀的 Secure Cookie 中，12 小时过期。
+
+### Google 与 GitHub 第三方登录
+
+配置以下环境变量后，登录窗口会出现对应的第三方按钮，账号设置里可以把第三方账号绑定到已有用户：
+
+| 环境变量 | 说明 |
+| --- | --- |
+| `PROGRESS_GOOGLE_CLIENT_ID` / `PROGRESS_GOOGLE_CLIENT_SECRET` | Google OAuth 客户端 |
+| `PROGRESS_GITHUB_CLIENT_ID` / `PROGRESS_GITHUB_CLIENT_SECRET` | GitHub OAuth 客户端 |
+
+回调地址分别是 `https://<域名>/api/v1/auth/oauth/google/callback` 和 `https://<域名>/api/v1/auth/oauth/github/callback`，注册 OAuth 应用时按此填写。未配置时按钮自动隐藏。首次用第三方账号登录会自动创建账号；第三方返回的已验证邮箱会标记为已验证。绑定操作需要已登录，授权结果通过首页横幅反馈。
+
+## 服务器任务进度
+
+分析或批处理程序可主动上报 [PDM 指标](PDM.md)，即使所有客户端都关闭。Progress 在本机数据卷的 `tasks/snapshots.sqlite` 保存每个任务最新的一组指标。客户端可独立查询，采样与工作区备份分开。当前提供 API，任务的启动、计算和重试由上报程序负责。
+
+在 Compose 的 `.env` 配置 `PROGRESS_TASKS_CONFIG`，指向服务器上的私有 JSON 文件。手动运行 Node 服务时设置 `PROGRESS_TASKS_CONFIG_FILE`。未配置时任务 API 关闭。JSON 结构如下。
+
+```json
+{
+  "read_token": "<64 位小写十六进制令牌>",
+  "tasks": [
+    {
+      "id": "file-index",
+      "name": "文件索引",
+      "write_token": "<另一枚 64 位小写十六进制令牌>",
+      "stale_after": 45
+    }
+  ]
+}
+```
+
+用 `openssl rand -hex 32` 分别生成每枚令牌。工作区令牌、只读令牌和每项任务的上报令牌必须各不相同。任务 ID 由 1–64 个小写字母、数字、连字符或下划线组成，首字符为字母或数字。每个实例最多配置 100 个任务。`stale_after` 以秒为单位，省略时为 45。容器 UID/GID 65532 必须能读配置文件。可将文件设为管理员所有、组 65532、权限 0440，并把父目录限制为管理员访问。修改配置后重启服务。
+
+```sh
+docker compose -f compose.yaml -f compose.tasks.yaml up --build -d
+```
+
+如需隔离预览，使用不同的 Compose 项目名和 `PROGRESS_PORT`，让预览实例获得自己的数据卷。远程上报及读取使用受控 HTTPS 入口。
+
+| 方法 | 路径 | 令牌 | 成功结果 |
+| --- | --- | --- | --- |
+| GET | `/api/v1/tasks` | 只读 | `{"tasks":[{"id":"file-index","name":"文件索引"}]}` |
+| GET | `/api/v1/tasks/file-index` | 只读 | `id`、`name`、`run_id`、`sequence`、`received_at` 和 `metrics` |
+| GET | `/api/v1/tasks/file-index/report` | 该任务的上报令牌 | 当前 `run_id` 和 `sequence` |
+| PUT | `/api/v1/tasks/file-index/report` | 该任务的上报令牌 | 数据提交后返回 `204` |
+
+使用 `Authorization: Bearer <令牌>`。新任务在尚无报告时返回 `metrics: []`，运行 ID、序号和接收时间为 `null`。`GET /api/v1/health` 用 `tasks: true` 标识该能力。
+
+启动一次新运行时，先从上报端点读取当前 `run_id`，再生成一个全新的小写 UUID。首包序号为 1，`previous_run_id` 传刚读到的运行 ID，首次运行传 `null`。请求使用 `application/json`，上限 128 KiB。
+
+```json
+{
+  "run_id": "c4fd5915-b7d2-4fc3-9dc3-59db67d77db3",
+  "previous_run_id": null,
+  "sequence": 1,
+  "metrics": [
+    {
+      "id": "processed",
+      "name": "已索引文件",
+      "kind": "range",
+      "value": 12,
+      "max": 40,
+      "unit": "个",
+      "meaning": "completed",
+      "status": "running"
+    }
+  ]
+}
+```
+
+此后的同一轮报告用相同 `run_id` 和更大的安全整数序号，省略 `previous_run_id`。每包提交完整指标数组，指标 ID 保持稳定。相同运行及序号的最新报告可原样重发。它返回 `204` 并保留原接收时间。过期序号、同序号不同数据，或另一运行已抢先提交时返回 `409`。遇到 `409` 先读取当前游标并由上报程序决定退出或恢复，以免旧任务覆盖新任务。格式无效返回 `422`。
+
+服务端以实际收到报告的时间填补缺失的 `observed_at`，并为缺失的 `stale_after` 填入任务设置。读取与重试都不会刷新采样时间。上报程序应在完成时明确发送 `status: "completed"`，并按生产频率设置过期时间。存储只保留最新快照。需要跨设备保留历史时，可由上游任务保存自己的记录。
 
 ## 个人 NAS 上的 Codex 配额
 

@@ -103,7 +103,13 @@ Follow [Testing](TESTING.md) and [Contributing](../CONTRIBUTING.md). Preserve th
 
 The repository has no configured CI workflow. Run local checks before submitting. `main` is connected to Cloudflare Pages: pushes there trigger deployment. The Web build command is `pnpm build`, with output directory `dist`. Other static hosts can serve that output; extension origins must be updated explicitly for a different deployment.
 
-The Android client packages the same workspace in a Capacitor app. It includes an Android-specific navigation bar, grouped settings and native browser and clipboard access. In **设置 → 界面风格**, COUI is the default and Material 3 is an alternative. The device saves this choice independently of the workspace and its light or dark appearance setting. The Android WebView loads the supplied design pack stylesheets from `src/ui-pack/`. COUI uses its [grouping and navigation guide](https://costben.github.io/coui17/zh_CN/guide/specification), and Material 3 uses the supplied tokens and the [Material Web switch](https://material-web.dev/components/switch/).
+## Native Android preview
+
+The [native Android project](../native-android/README.md) builds separately and shares the workspace format and backup API with the Web app. It has a separate package ID for side-by-side testing with Capacitor.
+
+## Capacitor client
+
+The Capacitor client packages the same workspace in a Capacitor app. It includes an Android-specific navigation bar, grouped settings and native browser and clipboard access. In **设置 → 界面风格**, COUI is the default and Material 3 is an alternative. The device saves this choice independently of the workspace and its light or dark appearance setting. The Android WebView loads the supplied design pack stylesheets from `src/ui-pack/`. COUI uses its [grouping and navigation guide](https://costben.github.io/coui17/zh_CN/guide/specification), and Material 3 uses the supplied tokens and the [Material Web switch](https://material-web.dev/components/switch/).
 
 Install JDK 21 and Android SDK Platform 36. On a checkout without a local Android project, run `pnpm build` and `pnpm exec cap add android` once. Then run `pnpm android:sync` and build the debug variant from Android Studio or run `./gradlew :app:assembleDebug` inside the Android project. The generated project and APK remain local.
 
