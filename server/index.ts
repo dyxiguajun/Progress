@@ -5,6 +5,7 @@ import { extname, resolve, sep } from 'node:path';
 import { portableWorkspace } from '../src/core/packages';
 import { createHostedCodex } from './codex';
 import { createAccounts } from './accounts';
+import { createHostedLifecycle } from './lifecycle';
 import { createHostedTasks } from './tasks';
 import { error, json, readBody } from './http';
 import { assertWorkspace } from '../src/core/validation';
@@ -52,6 +53,7 @@ mkdirSync(data, { recursive: true, mode: 0o700 });
 const tasksFile = process.env.PROGRESS_TASKS_CONFIG_FILE;
 if (accountsOrigin && (tasksFile || process.env.PROGRESS_CODEX === '1')) throw new Error('Run account mode separately from private Codex and task integrations.');
 const accounts = accountsOrigin ? createAccounts(data, accountsOrigin) : undefined;
+const lifecycle = accounts ? createHostedLifecycle(data, accounts) : undefined;
 const tasks = tasksFile ? createHostedTasks(tasksFile, data, token) : undefined;
 const codex = process.env.PROGRESS_CODEX === '1' ? createHostedCodex() : undefined;
 
@@ -82,6 +84,11 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       ...(tasks ? { tasks: true } : {}),
       ...(codex ? { codex: true, ...(tailnetCodexAccess(req) ? { codexAccess: 'tailnet' } : {}) } : {})
     });
+    return;
+  }
+
+  if (lifecycle && path === '/api/v1/lifecycle') {
+    await lifecycle.handle(req, res);
     return;
   }
 
@@ -182,5 +189,5 @@ server.listen(Number(process.env.PORT ?? 8787), process.env.HOST ?? '127.0.0.1',
 
 if (tasks || codex || accounts) for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => {
   codex?.stop();
-  server.close(() => { tasks?.close(); accounts?.close(); });
+  server.close(() => { tasks?.close(); lifecycle?.close(); accounts?.close(); });
 });

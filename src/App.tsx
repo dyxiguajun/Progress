@@ -2,10 +2,10 @@ import { ConnectionSettings } from './ui/ServerWorkspace';
 import {extensionAvailable,extensionRequest} from './core/extension';
 import {useLayoutProfile} from './hooks/useLayoutProfile';
 import {writeLayout} from './core/grid';
-import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { App as NativeApp } from '@capacitor/app';
 import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
-import { AlertCircle, ArrowLeft, ArrowRight, Check, FileArchive, FileInput, FileOutput, Grid2X2, LayoutDashboard, Layers3, Menu, Folder, Star, Briefcase, Heart, PanelLeftClose, Pencil, Minus, PaintRoller, Moon, ListOrdered, AlignHorizontalSpaceAround, Percent, ArrowUp, ArrowDown, Plus, RefreshCw, Search, Settings, X } from 'lucide-react';
+import { AlertCircle, ArrowLeft, ArrowRight, CalendarDays, Check, FileArchive, FileInput, FileOutput, Grid2X2, LayoutDashboard, Layers3, Menu, Folder, Star, Briefcase, Heart, PanelLeftClose, Pencil, Minus, PaintRoller, Moon, ListOrdered, AlignHorizontalSpaceAround, Percent, ArrowUp, ArrowDown, Plus, RefreshCw, Search, Settings, X } from 'lucide-react';
 import { folderWorkspace, migrateFolders, moveCard, duplicateFolder, reorderFolder } from './core/folders';
 import { builtins, demoWorkspace, emptyWorkspace } from './core/components';
 import { cardsBundle, clone, layoutSizes, colors, compatibleRenderers, defaultConfig, refreshInterval, removeCards, restoreCards, uid, type Card, type Component, type Config, type Instance, type Metric, type Renderer, type Workspace } from './core/model';
@@ -42,10 +42,13 @@ import {CardPreview} from './ui/CardPreview';
 import { PreferenceAction, PreferenceChoice, PreferenceSwitch, SettingsGroup } from './ui/SettingControls';
 import { saveUiStyle, uiStyles, type UiStyle } from './core/uiStyle';
 
+const LifecyclePanel = lazy(() => import('./ui/LifecyclePanel').then(module => ({ default: module.LifecyclePanel })));
+
 type Editor = { component: Component; instance?: Instance; card?: Card; appearance?: boolean; provider?: QuotaProvider };
-type View = 'dashboard' | 'components' | 'settings';
+type View = 'dashboard' | 'components' | 'settings' | 'lifecycle';
 const androidDestinations = [
   { view: 'dashboard', label: '工作区', Icon: LayoutDashboard },
+  { view: 'lifecycle', label: '控制面板', Icon: CalendarDays },
   { view: 'components', label: '组件', Icon: Layers3 },
   { view: 'settings', label: '设置', Icon: Settings },
 ] as const;
@@ -54,7 +57,7 @@ const rendererNames: Record<Renderer, string> = { bar: '进度条', ring: '环�
 
 export function App({ initialWorkspace, storageError, initialUiStyle, hosted }: {
   initialWorkspace: Workspace; storageError?: string; initialUiStyle: UiStyle;
-  hosted?: { persist: (next: Workspace) => Promise<void>; settings: ReactNode; menu?: ReactNode };
+  hosted?: { accountId: string; persist: (next: Workspace) => Promise<void>; settings: ReactNode; menu?: ReactNode };
 }) {
   const profile=useLayoutProfile();
   const android = Capacitor.getPlatform() === 'android';
@@ -203,7 +206,7 @@ export function App({ initialWorkspace, storageError, initialUiStyle, hosted }: 
     `${component.manifest.name} ${componentDescription(component)}`.toLowerCase().includes(componentQuery)
   );
   const details = workspace.cards.find(card => card.id === detailCard);
-  const title = view === 'dashboard' ? currentFolder?.name ?? '日常' : view === 'components' ? '已安装组件' : '设置';
+  const title = view === 'dashboard' ? currentFolder?.name ?? '日常' : view === 'components' ? '已安装组件' : view === 'lifecycle' ? '控制面板' : '设置';
   const liveEditor = editor ? {...editor,instance:editor.instance ? workspace.instances.find(i=>i.id===editor.instance!.id)??editor.instance:undefined,card:editor.card ? workspace.cards.find(c=>c.id===editor.card!.id)??editor.card:undefined} : null;
   const ActiveEditor = editor?.component.manifest.runtime.type === 'codex_usage' ? CodexEditorDialog : editor?.component.manifest.runtime.type === 'provider_quota' ? ProviderEditorDialog : EditorDialog;
   const editorSurface = editor && <ActiveEditor onWorkspaceChange={setWorkspace} key={`${editor.instance?.id ?? editor.component.manifest.id}:${editor.appearance ? 'appearance' : 'config'}`} editor={liveEditor!} workspace={workspace} now={now} initialMetrics={editor.instance ? data[editor.instance.id]?.metrics : undefined} onClose={() => setEditor(null)} onCardAction={action => {
@@ -240,7 +243,11 @@ export function App({ initialWorkspace, storageError, initialUiStyle, hosted }: 
 
         <button className={`folder-main ${view === 'dashboard' && folderId === folder.id ? 'active' : ''}`} aria-current={view === 'dashboard' && folderId === folder.id ? 'page' : undefined} title={folder.name} aria-label={folderEditing ? `编辑文件夹 ${folder.name}` : folder.name} onClick={() => {if (folderEditing) {setRemovingFolder(null);setFolderEditor(folder.id);} else {setFolderId(folder.id);selectView('dashboard');}}} onContextMenu={event => {event.preventDefault();setRemovingFolder(null);setFolderEditor(folder.id);}}><Icon size={20} style={{color:folder.color}}/><FolderName name={folder.name}/></button>
         {folderEditing && <button className="folder-remove icon-button" disabled={workspace.folders!.length === 1} aria-label={`移除文件夹 ${folder.name}`} title={workspace.folders!.length === 1 ? '至少保留一个文件夹' : '移除文件夹'} onClick={() => {setRemovingFolder(folder.id);setFolderEditor(folder.id);}}><Minus size={16}/></button>}
-      </div>; })}</nav>
+      </div>; })}
+      {!folderEditing && !android && <div className="folder-nav-row lifecycle-nav"><button className={`folder-main ${view === 'lifecycle' ? 'active' : ''}`}
+        aria-current={view === 'lifecycle' ? 'page' : undefined} aria-label="控制面板" title="控制面板" onClick={() => selectView('lifecycle')}>
+        <CalendarDays size={20}/><FolderName name="控制面板"/>
+      </button></div>}</nav>
       <div className="sidebar-footer">{folderEditing && <button className="text-button" aria-label="新建文件夹" onClick={() => {setRemovingFolder(null);setFolderEditor('new');}}><Plus size={20}/><span>新建</span></button>}{<button inert={collapsed&&!folderEditing&&!mobileSidebar} className={folderEditing ? 'text-button folder-edit-toggle' : 'icon-button folder-edit-toggle'} aria-label={folderEditing ? '完成文件夹编辑' : '编辑文件夹'} onClick={() => {setFolderEditing(!folderEditing); if (!folderEditing) setCollapsed(false);}}>{folderEditing ? <Check size={20}/> : <Pencil size={18}/>}{folderEditing && <span>完成</span>}</button>}</div>
     </aside>
     <main ref={pageMotion.ref} className="main">
@@ -269,6 +276,7 @@ export function App({ initialWorkspace, storageError, initialUiStyle, hosted }: 
             onCommit={(slots, columns, preference) => setWorkspace(current => commitPlacements(current, current.autoFill!==false && preference ? (current.scrollDirection==='horizontal'?fillHorizontalHoles:fillHoles)(slots, columns, preference.id) : slots, columns, preference,current.scrollDirection==='horizontal',profile))} onGroup={(source,target)=>{setWorkspace(current=>compactFolder(combineCards(current,source,target)));notify('已组成文件夹。');}} onMember={card=>setDetailCard(card.id)} onEdit={card=>{const group=groupForCard(workspace,card.id);if(group)setGroupId(group.id);else editCard(card);}} onDuplicate={duplicateCard} onExport={card => openExport(groupForCard(workspace,card.id)?.cardIds??[card.id])} onMove={card => setMovingCard(card)} onRemove={removeVisual} onDetails={openVisual} onRetry={refresh}/>
             : <section className="empty-state"><div><LayoutDashboard size={28}/></div><h2>{scoped.cards.length ? '没有匹配的卡片' : '还没有卡片'}</h2><div className="empty-actions"><button className="button primary" onClick={() => setPresetModal(true)}>{scoped.cards.length ? '显示全部' : '添加组件'}</button>{!scoped.cards.length && <button className="button secondary" onClick={addExamples}>查看示例</button>}</div></section>}
         </>}
+        {view === 'lifecycle' && <Suspense fallback={<p role="status">正在载入控制面板…</p>}><LifecyclePanel account={hosted?.accountId}/></Suspense>}
         {view === 'components' && <div className="library-content">
           <div className="library-toolbar">
             <div className="search-box">

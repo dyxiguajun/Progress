@@ -391,5 +391,8 @@ export function createAccounts(dataDir: string, originValue: string) {
     }
     return error(res, 404, 'not_found');
   }
-  return { handle, user, trustedMutation, origin, workspaceFile: (owner: User) => join(workspaces, owner.id + '.json'), close: () => db.close() };
+  const enabledUsers = db.prepare('SELECT id FROM users WHERE enabled=1');
+  return { handle, user, trustedMutation, origin,
+    enabledAccountIds: () => (enabledUsers.all() as { id: string }[]).map(row => row.id),
+    workspaceFile: (owner: User) => join(workspaces, owner.id + '.json'), close: () => db.close() };
 }

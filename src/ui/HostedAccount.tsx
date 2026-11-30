@@ -380,6 +380,7 @@ export function HostedAccount({ uiStyle }: { uiStyle: UiStyle }) {
     {banner && <p className="hosted-banner" role="status">{banner}</p>}
     {user === null ? <Guest login={() => setModal('auth')} notice={notice}/> : user && workspace
       ? <App key={user.id} initialWorkspace={workspace.workspace} initialUiStyle={uiStyle} hosted={{
+        accountId: user.id,
         persist: workspace.persist,
         settings: account,
         menu: <AccountMenu user={user} busy={busy} onManage={() => setModal('users')} onPassword={() => setModal('password')} onLogout={() => void logout()}/>,

@@ -178,7 +178,7 @@
     z-index: 8;
     inset: auto 0 0;
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     align-items: center;
     min-height: calc(var(--android-nav-height) + var(--android-safe-bottom));
     padding: 4px max(8px, var(--android-safe-right)) calc(4px + var(--android-safe-bottom)) max(8px, var(--android-safe-left));
