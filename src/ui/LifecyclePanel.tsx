@@ -330,7 +330,7 @@ export function LifecyclePanel({ account }: { account?: string }) {
       </> : <>
         <ul className="lifecycle-list">{visible.map(card => <li key={card.item.id}>
           <button className="lifecycle-list-row" onClick={() => select(card.item.id)}>
-            <div><strong>{card.item.name}</strong><small>{(filter === 'verify' ? card.item.missing || verificationLabels[verificationStates.indexOf(card.item.verification)] : currentDescription(card)) || card.item.provider || card.item.category}</small>
+            <div><strong>{card.item.name}</strong><small>{(filter === 'verify' ? card.item.missing || verificationLabels[verificationStates.indexOf(card.item.verification)] : currentDescription(card)) || (card.item.provider !== card.item.name ? card.item.provider : '') || card.item.category}</small>
               {filter === 'recurring' && card.next && <small>下一周期 · {deadlineDate(card.next.dates) ?? actionDate(card.next.dates)}</small>}
             </div>
             <span className="lifecycle-status" data-state={card.status}>{statuses[card.status]}</span><ChevronRight size={16}/>
