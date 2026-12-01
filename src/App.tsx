@@ -2,16 +2,16 @@ import { ConnectionSettings } from './ui/ServerWorkspace';
 import {extensionAvailable,extensionRequest} from './core/extension';
 import {useLayoutProfile} from './hooks/useLayoutProfile';
 import {writeLayout} from './core/grid';
-import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { App as NativeApp } from '@capacitor/app';
 import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
-import { AlertCircle, ArrowLeft, ArrowRight, Check, FileArchive, FileInput, FileOutput, Grid2X2, LayoutDashboard, Layers3, Menu, Folder, Star, Briefcase, Heart, PanelLeftClose, Pencil, Minus, PaintRoller, Moon, ListOrdered, AlignHorizontalSpaceAround, Percent, ArrowUp, ArrowDown, Plus, RefreshCw, Search, Settings, X } from 'lucide-react';
+import { AlertCircle, ArrowLeft, ArrowRight, CalendarDays, Check, FileArchive, FileInput, FileOutput, Grid2X2, LayoutDashboard, Layers3, Link2, Menu, Folder, Star, Briefcase, Heart, PanelLeftClose, Pencil, Minus, PaintRoller, Moon, ListOrdered, AlignHorizontalSpaceAround, Percent, ArrowUp, ArrowDown, Plus, RefreshCw, Search, Settings, X } from 'lucide-react';
 import { folderWorkspace, migrateFolders, moveCard, duplicateFolder, reorderFolder } from './core/folders';
 import { builtins, demoWorkspace, emptyWorkspace } from './core/components';
 import { cardsBundle, clone, layoutSizes, colors, compatibleRenderers, defaultConfig, refreshInterval, removeCards, restoreCards, uid, type Card, type Component, type Config, type Instance, type Metric, type Renderer, type Workspace } from './core/model';
 import { importFile, mergeWorkspace, packageWorkspace, portableWorkspace, type ConflictMode } from './core/packages';
 import { download, saveWorkspace } from './core/storage';
-import { configErrors } from './core/validation';
+import { configErrors, templateUrl } from './core/validation';
 import { fetchMetrics, localMetrics, runtimeError } from './core/runtime';
 import { useMetrics, type Snapshot } from './hooks/useMetrics';
 import { ComponentIcon, Modal, SchemaForm } from './ui/shared';
@@ -28,6 +28,7 @@ import { ScanDialog, quotaComponent } from './ui/Pairing';
 import { CardDetails } from './ui/CardDetails';
 import { componentDescription, componentName, isPreset } from './ui/componentCopy';
 import { Spotlight } from './ui/Spotlight';
+import { MI_HOME_CALLBACK, MI_HOME_COMPONENT, MI_HOME_PROVIDER } from './core/miHomeIds';
 import { MotionContent, usePageMotion, usePresence, useToolbarMotion } from './ui/motion';
 import { OperationLayer } from './ui/OperationLayer';
 import { IconPicker } from './ui/IconPicker';
@@ -42,10 +43,15 @@ import {CardPreview} from './ui/CardPreview';
 import { PreferenceAction, PreferenceChoice, PreferenceSwitch, SettingsGroup } from './ui/SettingControls';
 import { saveUiStyle, uiStyles, type UiStyle } from './core/uiStyle';
 
+const MiHomeDialog = lazy(() => import('./ui/MiHomeDialog').then(module => ({ default: module.MiHomeDialog })));
+
+const LifecyclePanel = lazy(() => import('./ui/LifecyclePanel').then(module => ({ default: module.LifecyclePanel })));
+
 type Editor = { component: Component; instance?: Instance; card?: Card; appearance?: boolean; provider?: QuotaProvider };
-type View = 'dashboard' | 'components' | 'settings';
+type View = 'dashboard' | 'components' | 'settings' | 'lifecycle';
 const androidDestinations = [
   { view: 'dashboard', label: '工作区', Icon: LayoutDashboard },
+  { view: 'lifecycle', label: '控制面板', Icon: CalendarDays },
   { view: 'components', label: '组件', Icon: Layers3 },
   { view: 'settings', label: '设置', Icon: Settings },
 ] as const;
@@ -54,7 +60,7 @@ const rendererNames: Record<Renderer, string> = { bar: '进度条', ring: '环�
 
 export function App({ initialWorkspace, storageError, initialUiStyle, hosted }: {
   initialWorkspace: Workspace; storageError?: string; initialUiStyle: UiStyle;
-  hosted?: { persist: (next: Workspace) => Promise<void>; settings: ReactNode; menu?: ReactNode };
+  hosted?: { accountId: string; persist: (next: Workspace) => Promise<void>; settings: ReactNode; menu?: ReactNode };
 }) {
   const profile=useLayoutProfile();
   const android = Capacitor.getPlatform() === 'android';
@@ -75,6 +81,9 @@ export function App({ initialWorkspace, storageError, initialUiStyle, hosted }: 
   const [searchOpen, setSearchOpen] = useState(false);
   const [componentSearch, setComponentSearch] = useState('');
   const [addMenu, setAddMenu] = useState(false);
+  const [miHome, setMiHome] = useState<{ connectionId?: string } | undefined>(() => new URLSearchParams(location.search).has(MI_HOME_CALLBACK) ? {} : undefined);
+  const miHomeConnections = workspace.connections?.filter(connection => connection.providerId === MI_HOME_PROVIDER) ?? [];
+  const miHomeConnection = miHomeConnections.at(-1);
   const [mobileSidebar, setMobileSidebar] = useState(false);
   const [presetModal, setPresetModal] = useState(false);
   const [providerPicker,setProviderPicker]=useState(false);
@@ -90,13 +99,14 @@ export function App({ initialWorkspace, storageError, initialUiStyle, hosted }: 
   const [toast, setToast] = useState<{ message: string; error?: boolean; undo?: () => void } | null>(null);
   const [persistError, setPersistError] = useState(storageError ?? '');
   const [persistEnabled, enablePersistence] = useState(!storageError);
+  const [persistRetry, setPersistRetry] = useState(0);
   const [confirmReset, setConfirmReset] = useState(false);
   const [layoutEditing, setLayoutEditing] = useState(false);
   const [layoutCard, setLayoutCard] = useState<string | null>(null);
   const gridController = useRef<{ dismiss: () => boolean; columns: number;rows:number } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const pendingAdd=useRef<(()=>void)|null>(null),pendingSearch=useRef<(()=>void)|null>(null);
-  const { data, now, online, refresh, receiveQuota, manualRefreshing } = useMetrics(workspace);
+  const { data, now, online, refresh, receiveQuota, manualRefreshing } = useMetrics(workspace, hosted?.accountId);
   const sidebarPresence = usePresence(mobileSidebar);
   const toolbar = useToolbarMotion(layoutEditing);
   const doneRef = useRef<HTMLButtonElement>(null), toolbarFocus = useRef(false);
@@ -111,7 +121,7 @@ export function App({ initialWorkspace, storageError, initialUiStyle, hosted }: 
       if (current) setPersistError(hosted ? error.message : '保存失败，请导出备份并检查设备存储空间。');
     });
     return () => { current = false; };
-  }, [workspace, persistEnabled, persist, !!hosted]);
+  }, [workspace, persistEnabled, persist, !!hosted, persistRetry]);
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(null), toast.undo ? 10000 : 4500); return () => clearTimeout(timer); }, [toast]);
   useEffect(() => {
     const root = document.documentElement;
@@ -157,7 +167,7 @@ export function App({ initialWorkspace, storageError, initialUiStyle, hosted }: 
     const instance = workspace.instances.find(i => i.id === card.instanceId)!;
     setWorkspace(current => ({ ...current, cards: [...current.cards, { ...card, id: uid(), title: `${card.title ?? instance.name} · 副本`, ...(card.layout ? { layout: layoutSizes(card.layout) } : {}) }] })); notify('已复制卡片。');
   };
-  const selectComponent = (component: Component) => { setPresetModal(false); if (component.manifest.id === 'dev.progress.http') component = { ...component, manifest:{...component.manifest,name:componentName(component)} }; if(component.manifest.id==='dev.progress.quota')setProviderPicker(true);else setEditor({ component,provider:component.manifest.quotaProvider }); };
+  const selectComponent = (component: Component) => { setPresetModal(false); if (component.manifest.id === MI_HOME_COMPONENT) { setMiHome({connectionId:miHomeConnection?.id}); return; } if (component.manifest.id === 'dev.progress.http') component = { ...component, manifest:{...component.manifest,name:componentName(component)} }; if(component.manifest.id==='dev.progress.quota')setProviderPicker(true);else setEditor({ component,provider:component.manifest.quotaProvider }); };
   const openExport = (ids = workspace.cards.map(card => card.id)) => setExportSelection(ids);
   function compactFolder(current:Workspace,id=folderId) {
     if(current.autoFill===false)return current;
@@ -203,7 +213,7 @@ export function App({ initialWorkspace, storageError, initialUiStyle, hosted }: 
     `${component.manifest.name} ${componentDescription(component)}`.toLowerCase().includes(componentQuery)
   );
   const details = workspace.cards.find(card => card.id === detailCard);
-  const title = view === 'dashboard' ? currentFolder?.name ?? '日常' : view === 'components' ? '已安装组件' : '设置';
+  const title = view === 'dashboard' ? currentFolder?.name ?? '日常' : view === 'components' ? '已安装组件' : view === 'lifecycle' ? '控制面板' : '设置';
   const liveEditor = editor ? {...editor,instance:editor.instance ? workspace.instances.find(i=>i.id===editor.instance!.id)??editor.instance:undefined,card:editor.card ? workspace.cards.find(c=>c.id===editor.card!.id)??editor.card:undefined} : null;
   const ActiveEditor = editor?.component.manifest.runtime.type === 'codex_usage' ? CodexEditorDialog : editor?.component.manifest.runtime.type === 'provider_quota' ? ProviderEditorDialog : EditorDialog;
   const editorSurface = editor && <ActiveEditor onWorkspaceChange={setWorkspace} key={`${editor.instance?.id ?? editor.component.manifest.id}:${editor.appearance ? 'appearance' : 'config'}`} editor={liveEditor!} workspace={workspace} now={now} initialMetrics={editor.instance ? data[editor.instance.id]?.metrics : undefined} onClose={() => setEditor(null)} onCardAction={action => {
@@ -240,7 +250,11 @@ export function App({ initialWorkspace, storageError, initialUiStyle, hosted }: 
 
         <button className={`folder-main ${view === 'dashboard' && folderId === folder.id ? 'active' : ''}`} aria-current={view === 'dashboard' && folderId === folder.id ? 'page' : undefined} title={folder.name} aria-label={folderEditing ? `编辑文件夹 ${folder.name}` : folder.name} onClick={() => {if (folderEditing) {setRemovingFolder(null);setFolderEditor(folder.id);} else {setFolderId(folder.id);selectView('dashboard');}}} onContextMenu={event => {event.preventDefault();setRemovingFolder(null);setFolderEditor(folder.id);}}><Icon size={20} style={{color:folder.color}}/><FolderName name={folder.name}/></button>
         {folderEditing && <button className="folder-remove icon-button" disabled={workspace.folders!.length === 1} aria-label={`移除文件夹 ${folder.name}`} title={workspace.folders!.length === 1 ? '至少保留一个文件夹' : '移除文件夹'} onClick={() => {setRemovingFolder(folder.id);setFolderEditor(folder.id);}}><Minus size={16}/></button>}
-      </div>; })}</nav>
+      </div>; })}
+      {!folderEditing && !android && <div className="folder-nav-row lifecycle-nav"><button className={`folder-main ${view === 'lifecycle' ? 'active' : ''}`}
+        aria-current={view === 'lifecycle' ? 'page' : undefined} aria-label="控制面板" title="控制面板" onClick={() => selectView('lifecycle')}>
+        <CalendarDays size={20}/><FolderName name="控制面板"/>
+      </button></div>}</nav>
       <div className="sidebar-footer">{folderEditing && <button className="text-button" aria-label="新建文件夹" onClick={() => {setRemovingFolder(null);setFolderEditor('new');}}><Plus size={20}/><span>新建</span></button>}{<button inert={collapsed&&!folderEditing&&!mobileSidebar} className={folderEditing ? 'text-button folder-edit-toggle' : 'icon-button folder-edit-toggle'} aria-label={folderEditing ? '完成文件夹编辑' : '编辑文件夹'} onClick={() => {setFolderEditing(!folderEditing); if (!folderEditing) setCollapsed(false);}}>{folderEditing ? <Check size={20}/> : <Pencil size={18}/>}{folderEditing && <span>完成</span>}</button>}</div>
     </aside>
     <main ref={pageMotion.ref} className="main">
@@ -262,13 +276,16 @@ export function App({ initialWorkspace, storageError, initialUiStyle, hosted }: 
         </>}
       </header>
       <div className="page-content" tabIndex={-1}>
-        {persistError && <div role="alert" className="notice error-notice">{persistError}{!persistEnabled && <button onClick={() => enablePersistence(true)}>保存当前工作区</button>}</div>}
+        {persistError && <div role="alert" className="notice error-notice">{persistError}{hosted
+          ? <button onClick={() => setPersistRetry(value => value + 1)}>重试保存</button>
+          : !persistEnabled && <button onClick={() => enablePersistence(true)}>保存当前工作区</button>}</div>}
         {view === 'dashboard' && <>
           {allDemo && <div className="section-toolbar"><span className="demo-workspace-label">示例工作区</span><button className="text-button" onClick={() => deleteCards(demoIds, '已移除示例卡片。')}>移除示例</button></div>}
           {filtered.length || layoutEditing && workspace.cards.length ? <WorkspaceGrid key={`${folderId}:${workspace.scrollDirection??'vertical'}`} focusCardId={focusedCard} workspace={scoped} visibleIds={filtered.map(card => card.id)} snapshots={data} now={now} online={online} editing={layoutEditing} onEditing={editLayout} layoutCard={layoutCard} onLayoutCard={setLayoutCard} controller={gridController}
             onCommit={(slots, columns, preference) => setWorkspace(current => commitPlacements(current, current.autoFill!==false && preference ? (current.scrollDirection==='horizontal'?fillHorizontalHoles:fillHoles)(slots, columns, preference.id) : slots, columns, preference,current.scrollDirection==='horizontal',profile))} onGroup={(source,target)=>{setWorkspace(current=>compactFolder(combineCards(current,source,target)));notify('已组成文件夹。');}} onMember={card=>setDetailCard(card.id)} onEdit={card=>{const group=groupForCard(workspace,card.id);if(group)setGroupId(group.id);else editCard(card);}} onDuplicate={duplicateCard} onExport={card => openExport(groupForCard(workspace,card.id)?.cardIds??[card.id])} onMove={card => setMovingCard(card)} onRemove={removeVisual} onDetails={openVisual} onRetry={refresh}/>
             : <section className="empty-state"><div><LayoutDashboard size={28}/></div><h2>{scoped.cards.length ? '没有匹配的卡片' : '还没有卡片'}</h2><div className="empty-actions"><button className="button primary" onClick={() => setPresetModal(true)}>{scoped.cards.length ? '显示全部' : '添加组件'}</button>{!scoped.cards.length && <button className="button secondary" onClick={addExamples}>查看示例</button>}</div></section>}
         </>}
+        {view === 'lifecycle' && <Suspense fallback={<p role="status">正在载入控制面板…</p>}><LifecyclePanel account={hosted?.accountId}/></Suspense>}
         {view === 'components' && <div className="library-content">
           <div className="library-toolbar">
             <div className="search-box">
@@ -292,6 +309,7 @@ export function App({ initialWorkspace, storageError, initialUiStyle, hosted }: 
           </ul> : <p className="section-empty">{componentQuery ? '没有匹配的组件' : '尚无已安装组件'}</p>}
         </div>}
         {view === 'settings' && <div ref={settingsSurface} className="settings-content">
+          {hosted?.settings}
           {android ? <>
             <SettingsGroup title="外观">
               <PreferenceChoice Icon={PaintRoller} title="界面风格" description="应用的导航、菜单和控件"
@@ -323,8 +341,11 @@ export function App({ initialWorkspace, storageError, initialUiStyle, hosted }: 
               <PreferenceAction Icon={Layers3} title="管理组件" onClick={() => selectView('components')}/>
             </SettingsGroup>
           ) : (<section className="settings-panel"><h2>已安装组件</h2><div className="settings-row"><strong>{installedComponents.length} 个组件</strong><button className="button secondary" onClick={() => selectView('components')}>管理组件</button></div></section>)}
-          <section className="settings-panel"><h2>连接</h2>{!workspace.connections?.length && <p className="section-empty">暂无连接</p>}{workspace.connections?.map(connection=>{const instance=workspace.instances.find(i=>i.connectionIds?.includes(connection.id));const card=workspace.cards.find(c=>c.instanceId===instance?.id);return <div className="settings-row" key={connection.id}><div><strong>{connection.label}</strong><span>{connection.kind==='relay'?'设备中继':'直接连接'} · {connection.reconnect?'等待重连':connection.method} · 优先级 {connection.priority}</span></div>{card&&<button className="button secondary" onClick={()=>editCard(card)}>管理连接</button>}</div>;})}</section>
-          {hosted?.settings ?? <ConnectionSettings workspace={workspace} onRestore={setIncoming} onConnectCodex={() => { const codex = builtins.find(component => component.manifest.id === 'dev.progress.codex-usage'); if (codex) selectComponent(codex); }}/>}
+          <section className="settings-panel"><h2>连接</h2>{miHomeConnections.length ? miHomeConnections.map((connection, index) => <div className="settings-row" key={connection.id}>
+            <strong>米家设备{miHomeConnections.length > 1 ? ` · 连接 ${index + 1}` : ''}</strong>
+            <button type="button" className="button secondary" onClick={() => setMiHome({connectionId:connection.id})}>管理米家</button>
+          </div>) : <div className="settings-row"><strong>米家设备</strong><button type="button" className="button secondary" onClick={() => setMiHome({})}>连接米家</button></div>}{workspace.connections?.filter(connection=>connection.providerId!==MI_HOME_PROVIDER).map(connection=>{const instance=workspace.instances.find(i=>i.connectionIds?.includes(connection.id));const card=workspace.cards.find(c=>c.instanceId===instance?.id);return <div className="settings-row" key={connection.id}><div><strong>{connection.label}</strong><span>{connection.kind==='relay'?'设备中继':'直接连接'} · {connection.reconnect?'等待重连':connection.method} · 优先级 {connection.priority}</span></div>{card&&<button className="button secondary" onClick={()=>editCard(card)}>管理连接</button>}</div>;})}</section>
+          {!hosted && <ConnectionSettings workspace={workspace} onRestore={setIncoming} onConnectCodex={() => { const codex = builtins.find(component => component.manifest.id === 'dev.progress.codex-usage'); if (codex) selectComponent(codex); }}/>}
           {android ? (
             <SettingsGroup title="数据迁移">
               <PreferenceAction Icon={FileOutput} title="导出工作区" onClick={() => openExport()}/>
@@ -349,11 +370,25 @@ export function App({ initialWorkspace, storageError, initialUiStyle, hosted }: 
       <Spotlight workspace={workspace} snapshots={data} onClose={()=>setSearchOpen(false)} onSelect={result=>{pendingSearch.current=()=>{setFolderId(result.folderId);selectView('dashboard');setFocusedCard(result.id);};setSearchOpen(false);}}/>
     </OperationLayer>
     <OperationLayer open={addMenu} source='[data-operation-trigger="add"]' kind="add" mode="add" onClosed={()=>{pendingAdd.current?.();pendingAdd.current=null;}}>
-      <Modal title="添加" presentation="add" closeShared="add-icon" closeIcon={<Plus size={18} data-motion-angle="45" style={{transform:'rotate(45deg)'}}/>} onClose={()=>setAddMenu(false)}><div className="add-actions">{[{label:'预设组件',Icon:Grid2X2,action:()=>setPresetModal(true)},{label:'已安装',Icon:Layers3,action:()=>selectView('components')},{label:'导入组件',Icon:FileInput,action:()=>setImportModal(true)},{label:'扫描配对码',Icon:Search,action:()=>setScanner(true)}].map(({label,Icon,action})=><button key={label} onClick={()=>{pendingAdd.current=action;setAddMenu(false);}}><Icon size={18}/>{label}</button>)}</div></Modal>
+      <Modal title="添加" presentation="add" closeShared="add-icon" closeIcon={<Plus size={18} data-motion-angle="45" style={{transform:'rotate(45deg)'}}/>} onClose={()=>setAddMenu(false)}><div className="add-actions">{[{label:'预设组件',Icon:Grid2X2,action:()=>setPresetModal(true)},{label:'米家设备',Icon:Link2,action:()=>setMiHome({connectionId:miHomeConnection?.id})},{label:'已安装',Icon:Layers3,action:()=>selectView('components')},{label:'导入组件',Icon:FileInput,action:()=>setImportModal(true)},{label:'扫描配对码',Icon:Search,action:()=>setScanner(true)}].map(({label,Icon,action})=><button key={label} onClick={()=>{pendingAdd.current=action;setAddMenu(false);}}><Icon size={18}/>{label}</button>)}</div></Modal>
     </OperationLayer>
     <input type="file" accept=".progressmod,.progress,.progresspack" ref={fileInput} hidden onChange={event => void readFile(event)}/>
     {exportSelection && <ExportDialog workspace={workspace} snapshots={data} initialSelection={exportSelection} onClose={() => setExportSelection(null)} onExported={count => { setExportSelection(null); notify(`已导出 ${count} 张卡片。`); }}/>}
     {presetModal && <Modal title="预设组件" onClose={() => setPresetModal(false)}><div className="preset-list">{workspace.components.filter(c => isPreset(c) && !['dev.progress.codex-usage','dev.progress.connected-quota','dev.progress.manual-quota'].includes(c.manifest.id)).map(component => <button key={component.manifest.id} onClick={() => selectComponent(component)}><span className="preset-icon"><ComponentIcon component={component} size={23}/></span><div><strong>{componentName(component)}</strong><p>{componentDescription(component)}</p></div><ArrowRight size={18}/></button>)}</div></Modal>}
+    {miHome && <Suspense fallback={null}><MiHomeDialog owner={hosted?.accountId ?? 'local'} workspace={workspace} folder={folderId}
+      connectionId={miHome.connectionId} onClose={() => setMiHome(undefined)}
+      onCustomSource={() => {
+        const http = builtins.find(component => component.manifest.id === 'dev.progress.http');
+        if (http) { setMiHome(undefined); selectComponent(http); }
+      }}
+      onSave={(update, destination) => {
+        setWorkspace(update);
+        setMiHome(undefined);
+        if (workspace.folders?.some(folder => folder.id === destination)) setFolderId(destination);
+        selectView('dashboard');
+        refresh();
+        notify('已更新米家设备。');
+      }}/></Suspense>}
     {providerPicker&&<ProviderPicker components={workspace.components} onClose={()=>setProviderPicker(false)} onScan={()=>{setProviderPicker(false);setScanner(true);}} onSelect={provider=>{setProviderPicker(false);setEditor({component:provider.id==='codex'?builtins.find(c=>c.manifest.id==='dev.progress.codex-usage')!:workspace.components.find(c=>c.manifest.quotaProvider?.id===provider.id)??quotaComponent(),provider});}}/>}
     {scanner&&<ScanDialog workspace={workspace} folderId={folderId} onClose={()=>setScanner(false)} onSave={next=>{setWorkspace(next);setScanner(false);selectView('dashboard');notify('设备已连接，卡片已添加。');}}/>}
     {importModal && <Modal title="导入组件或工作区" onClose={() => setImportModal(false)}><div className="import-body"><button className="file-drop" onClick={() => fileInput.current?.click()} onDragOver={event => event.preventDefault()} onDrop={async event => {
@@ -463,7 +498,8 @@ function EditorDialog({ editor, workspace, now, initialMetrics, onClose, onSave,
   const [testing, setTesting] = useState(false);
   const abort = useRef<AbortController | null>(null);
   useEffect(() => () => abort.current?.abort(), []);
-  const candidate: Instance = { id: instance?.id ?? 'preview', componentId: component.manifest.id, name: name.trim(), config, createdAt: instance?.createdAt ?? new Date(now).toISOString(), networkConsent, ...(component.manifest.runtime.type === 'http' ? { refreshInterval: interval,backgroundCollection } : {}) };
+  const candidate: Instance = { id: instance?.id ?? 'preview', componentId: component.manifest.id, name: name.trim(), config, createdAt: instance?.createdAt ?? new Date(now).toISOString(), ...(component.manifest.runtime.type === 'mi_home' && { connectionIds: instance?.connectionIds }), networkConsent, ...(component.manifest.runtime.type === 'http' ? { refreshInterval: interval,backgroundCollection } : {}) };
+  const miHome = component.manifest.runtime.type === 'mi_home';
   const preview = metrics.find(m => selected.includes(m.id)) ?? metrics[0] ?? localMetrics(component, candidate)[0];
   const allowed: Renderer[] = preview ? compatibleRenderers(preview) : ['bar', 'ring', 'number', 'fill'];
   const activeRenderer = allowed.includes(renderer) ? renderer : 'number';
@@ -474,6 +510,11 @@ function EditorDialog({ editor, workspace, now, initialMetrics, onClose, onSave,
     if (component.manifest.runtime.type === 'http' && !networkConsent) issues.push('请允许此连接访问网络。');
     if (component.manifest.runtime.type === 'http' && (!Number.isInteger(interval) || interval < 5 || interval > 86400)) issues.push('刷新间隔需要为 5–86400 秒的整数。');
     if (issues.length) { setErrors(issues); return; }
+    if (miHome) {
+      setMetrics(initialMetrics?.length ? initialMetrics : [{ id: 'main', name: name.trim(), kind: 'state', value: '待连接' }]);
+      setStep(1);
+      return;
+    }
     setTesting(true); setErrors([]);
     const controller = new AbortController(); abort.current = controller;
     const timer = setTimeout(() => controller.abort(new DOMException('Timeout', 'TimeoutError')), 10000);
@@ -505,7 +546,21 @@ function EditorDialog({ editor, workspace, now, initialMetrics, onClose, onSave,
     <div className="editor-body">
       {!appearance && <div className="editor-steps"><span className={step === 0 ? 'active' : ''}><i>1</i>配置</span><span className="step-line"/><span className={step === 1 ? 'active' : ''}><i>2</i>预览与添加</span></div>}
       <MotionContent stage={step}>{step === 0 ? <><label className="field"><span>名称<i className="required-dot"/></span><input data-autofocus="" value={name} maxLength={100} onChange={event => { setName(event.target.value); setErrors([]); }}/></label>
-        <SchemaForm schema={component.configSchema} component={component} config={config} onChange={next => { setConfig(next); setErrors([]); }}/>
+        {miHome && card?.metricId === 'energy-cost' && typeof config.costSource === 'string' && <label className="field"><span>电价（元/kWh）</span>
+          <input type="number" inputMode="decimal" min={0} step="any" required value={typeof config.rate === 'number' && Number.isFinite(config.rate) ? config.rate : ''} onChange={event => {
+            setConfig(current => ({ ...current, rate: event.target.valueAsNumber }));
+            setErrors([]);
+          }}/></label>}
+        {!miHome && <SchemaForm schema={component.configSchema} component={component} config={config} onChange={next => {
+          const runtime = component.manifest.runtime;
+          if (runtime.type === 'http' && templateUrl(runtime.url, config) !== templateUrl(runtime.url, next)) {
+            setNetworkConsent(false);
+            setBackgroundCollection(false);
+            abort.current?.abort();
+          }
+          setConfig(next);
+          setErrors([]);
+        }}/>}
         {component.manifest.runtime.type === 'http' && <label className="field"><span>刷新间隔（秒）</span><input type="number" min={5} max={86400} step={1} value={Number.isFinite(interval) ? interval : ''} onChange={event => { setIntervalValue(event.target.value ? Number(event.target.value) : NaN); setErrors([]); }} onBlur={() => { if (!Number.isInteger(interval) || interval < 5 || interval > 86400) setErrors(['刷新间隔需要为 5–86400 秒的整数。']); }}/></label>}
         {component.manifest.runtime.type==='http'&&<><p className="form-hint">服务地址应返回进度 JSON，网站首页无法直接提供进度。</p><label className="network-permission"><input type="checkbox" disabled={!hasExtension||!networkConsent} checked={backgroundCollection} onChange={e=>setBackgroundCollection(e.target.checked)}/><span><strong>关闭网页后继续采集</strong><small>{hasExtension?'使用已授权的 Chrome 后台插件，最低间隔 30 秒。':'需要安装 Progress Chrome 后台插件。移动端仍在页面内采集。'}</small></span></label>{hasExtension&&<button className="text-button" onClick={()=>void extensionRequest('OPTIONS')}>授权接口域名</button>}</>}
         {sharedCount > 1 && <div className="notice">此配置由 {sharedCount} 张卡片共享，保存后会同步更新。</div>}

@@ -44,7 +44,7 @@ PROGRESS_TOKEN_FILE=/path/to/private/progress-token pnpm server
 
 ## 安全部署边界
 
-服务监听回环地址，使用独立随机令牌，API 禁止缓存，写入需带当前版本。运行镜像使用 Distroless Node.js。容器用无特权账户、只读根文件系统和独立可写数据卷。运行镜像不含 Vite 开发服务、桌面 Agent 或配对监听器入口。Web 的 Schema 校验库在运行时生成验证函数，因此 Web CSP 当前允许 `unsafe-eval`。
+服务监听回环地址，使用独立随机令牌，API 禁止缓存，写入需带当前版本。运行镜像使用固定摘要的官方 Node.js 24 Debian Bookworm slim。容器用无特权账户、只读根文件系统和独立可写数据卷。运行镜像不含 Vite 开发服务、桌面 Agent 或配对监听器入口。Web 的 Schema 校验库在运行时生成验证函数，因此 Web CSP 当前允许 `unsafe-eval`。
 
 备份 JSON 以明文保存，管理员应保护数据目录、备份和部署环境。可移植检查覆盖已知配置凭据字段及常见敏感 URL 参数，用户仍需避免把私密数据写入卡片、组件定义和源地址。每个令牌可以读取并替换整个备份。工作区备份面向单个所有者，保存与恢复均由用户发起。
 
@@ -55,13 +55,17 @@ PROGRESS_TOKEN_FILE=/path/to/private/progress-token pnpm server
 ```sh
 PROGRESS_ACCOUNTS_ORIGIN=https://progress.example.com \
 PROGRESS_ADMIN_USERNAME=admin \
-PROGRESS_ADMIN_PASSWORD_HASH_FILE=/path/to/admin.hash \
+PROGRESS_ADMIN_HASH_PATH=/path/to/admin.hash \
 docker compose -f compose.accounts.yaml up --build -d
 ```
 
 管理员密码以 `盐:哈希` 文件提供，用 `node -e "const {scryptSync,randomBytes}=require('node:crypto');const s=randomBytes(16);console.log(s.toString('hex')+':'+scryptSync(process.argv[1],s,64).toString('hex'))" '你的密码'` 生成，文件只发给部署机。账号模式与 Codex、任务上报模式互斥，需要独立实例。
 
-访客打开站点会看到示例工作区和登录入口。注册需要用户名、邮箱和密码（至少 8 个字符，输入两遍）。邮箱验证功能当前处于维护状态，注册后直接使用，界面会标注邮箱未验证。登录支持用户名或邮箱。登录后顶栏右侧的账号菜单提供更改密码和退出登录，管理员另有用户管理（添加、停用、重置密码）。会话保存在 `__Host-` 前缀的 Secure Cookie 中，12 小时过期。
+访客打开站点会看到示例工作区和登录入口。默认由管理员创建新账号。设置 `PROGRESS_PUBLIC_SIGNUP=1` 后，访客可通过自托管的 [ALTCHA](https://github.com/altcha-org/altcha) 验证，使用用户名或邮箱与密码注册普通账号。邮箱按地址格式校验，支持 `.edu` 等有效后缀，注册后可直接用同一邮箱登录。当前流程仅校验地址格式与人机验证，邮箱保留为未验证状态，无需邮件发件服务。已有账号继续使用原用户名、原密码或已登记邮箱。100 个名额按启用账号计算，停用普通账号会释放名额并保留工作区。
+
+会话保存在 `__Host-` 前缀的 Secure Cookie 中，12 小时过期。工作区 API 返回 `X-Progress-Revision`，浏览器用其生成强 `If-Match`，避免 CDN 内容编码改写 ETag 后误报冲突。重新登录同一账号后可以恢复原浏览器标签页的草稿。若服务器版本已更新，可先导出草稿再手动导入。HTTP 卡片授权保留在当前浏览器，按账号、卡片所用实例和服务地址恢复。
+
+账号模式同时提供[控制面板](LIFECYCLE.md)。升级和备份时保留数据卷中的 `lifecycle/`，其中保存每个账号的事项、处理历史和站内提醒。
 
 ### Google 与 GitHub 第三方登录
 
@@ -72,7 +76,7 @@ docker compose -f compose.accounts.yaml up --build -d
 | `PROGRESS_GOOGLE_CLIENT_ID` / `PROGRESS_GOOGLE_CLIENT_SECRET` | Google OAuth 客户端 |
 | `PROGRESS_GITHUB_CLIENT_ID` / `PROGRESS_GITHUB_CLIENT_SECRET` | GitHub OAuth 客户端 |
 
-回调地址分别是 `https://<域名>/api/v1/auth/oauth/google/callback` 和 `https://<域名>/api/v1/auth/oauth/github/callback`，注册 OAuth 应用时按此填写。未配置时按钮自动隐藏。首次用第三方账号登录会自动创建账号；第三方返回的已验证邮箱会标记为已验证。绑定操作需要已登录，授权结果通过首页横幅反馈。
+回调地址分别是 `https://<域名>/api/v1/auth/oauth/google/callback` 和 `https://<域名>/api/v1/auth/oauth/github/callback`，注册 OAuth 应用时按此填写。已登录用户从账号设置主动绑定，后续才可以用对应的第三方账号登录。授权使用 PKCE S256 和绑定到浏览器的一次性状态，绑定完成前要求原会话继续有效。授权结果通过首页横幅反馈。
 
 ## 服务器任务进度
 

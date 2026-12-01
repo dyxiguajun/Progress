@@ -12,7 +12,7 @@ export function localMetrics(component: Component, instance: Instance): Metric[]
     case 'manual': return [{ ...base, kind: 'range', value: Number(config.value), min: 0, max: Number(config.max), unit: String(config.unit), meaning: String(config.meaning) }];
     case 'quota': return [{ ...base, kind: 'range', value: Number(config.value), min: 0, max: Number(config.max), unit: String(config.unit), meaning: 'remaining' }];
     case 'static': return structuredClone(component.metrics ?? []);
-    case 'http': case 'provider_quota': case 'codex_usage': return [];
+    case 'http': case 'provider_quota': case 'codex_usage': case 'mi_home': return [];
   }
 }
 export async function fetchMetrics(component: Component, instance: Instance, signal?: AbortSignal): Promise<Metric[]> {

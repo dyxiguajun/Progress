@@ -7,6 +7,7 @@ New contributors: follow [Development](DEVELOPMENT.md) or the [中文开发指�
 | Document | Purpose |
 | --- | --- |
 | [Development](DEVELOPMENT.md) / [中文开发指南](DEVELOPMENT.zh-CN.md) | Fresh checkout, commands, execution modes, source map and troubleshooting |
+| [控制面板](LIFECYCLE.md) | 生命周期、重复规则、站内提醒和私有导入 |
 | [Architecture](ARCHITECTURE.md) | Data ownership, collection lifecycle, storage/portability, agents and layout profiles |
 | [Extending Progress](EXTENDING.md) | HTTP sources, declarative component packages and runtime/provider/renderer contributions |
 | [Testing](TESTING.md) | Automated checks, synthetic smoke flows, UI/input regression and verification limits |

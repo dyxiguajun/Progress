@@ -19,9 +19,15 @@ describe('operation geometry and surface presentation',()=>{
     for(const rect of [null,{left:16,top:790,width:170,height:170},{left:-180,top:90,width:170,height:170},{left:16,top:80,width:0,height:170},{left:NaN,top:0,width:170,height:170}])expect(visibleSurface(rect,viewport)).toBe(false);
   });
   it('uses bounded continuous paths for tiny and rectangular surfaces',()=>{
-    for(const [w,h] of [[32,32],[170,170],[800,170],[170,800],[660,540]]){
-      const path=continuousPath(w,h,24);expect(path).not.toMatch(/NaN|Infinity/);
-      for(const match of path.matchAll(/([\d.]+) ([\d.]+)/g)){expect(Number(match[1])).toBeLessThanOrEqual(w);expect(Number(match[2])).toBeLessThanOrEqual(h);}
+    for(const [w,h] of [[32,32],[170,170],[800,170],[170,800],[660,540]]) {
+      const round = continuousPath(w, h, 24, 'round');
+      const squircle = continuousPath(w, h, 24);
+      expect(round).not.toBe(squircle);
+      expect(round.match(/[MLZ]/g)).toEqual(squircle.match(/[MLZ]/g));
+      for (const path of [round, squircle]) {
+        expect(path).not.toMatch(/NaN|Infinity/);
+        for(const match of path.matchAll(/([\d.]+) ([\d.]+)/g)){expect(Number(match[1])).toBeLessThanOrEqual(w);expect(Number(match[2])).toBeLessThanOrEqual(h);}
+      }
     }
   });
   it('fills by value without inventing terminal status, in both directions',()=>{

@@ -20,7 +20,11 @@ export function usePageMotion(stage:string) {
     removeSnapshot();
     const node=ref.current,bounds=node.getBoundingClientRect(),copy=node.cloneNode(true) as HTMLElement;
     copy.inert=true;copy.setAttribute('aria-hidden','true');copy.dataset.viewSnapshot='';copy.removeAttribute('id');
-    copy.querySelectorAll('[id],[data-operation-source]').forEach(child=>{child.removeAttribute('id');child.removeAttribute('data-operation-source');});
+    copy.querySelectorAll('[id],[data-operation-source],[data-operation-trigger]').forEach(child=>{
+      child.removeAttribute('id');
+      child.removeAttribute('data-operation-source');
+      child.removeAttribute('data-operation-trigger');
+    });
     Object.assign(copy.style,{position:'fixed',left:`${bounds.left}px`,top:`${bounds.top}px`,width:`${bounds.width}px`,height:`${bounds.height}px`,margin:'0',pointerEvents:'none',overflow:'hidden',background:'var(--bg)',zIndex:'35'});
     node.parentElement?.append(copy);snapshot.current=copy;
     exit.current=copy.animate([{opacity:1,transform:'none'},{opacity:0,transform:reduced?'none':`translateX(${next==='settings'?-12:12}px)`}],{duration:reduced?120:240,easing:motionTokens.easeOut,fill:'both'});
@@ -50,13 +54,15 @@ export function MotionContent({stage,children}:{stage:number|string;children:Rea
   const previous=useRef({stage,children}),[outgoing,setOutgoing]=useState<ReactNode>(null),[direction,setDirection]=useState('forward'),reduced=useReducedMotion();
   useLayoutEffect(()=>{
     const old=previous.current;previous.current={stage,children};
+    if (reduced) { setOutgoing(null); return; }
     if(old.stage===stage)return;
     setOutgoing(old.children);setDirection(typeof stage==='number'&&typeof old.stage==='number'&&stage<old.stage?'back':'forward');
-    const timer=setTimeout(()=>setOutgoing(null),reduced?120:motionTokens.wizardSlide);return()=>clearTimeout(timer);
-  },[stage]);
+    const timer=setTimeout(()=>setOutgoing(null),motionTokens.wizardSlide);return()=>clearTimeout(timer);
+  },[stage,reduced]);
   useLayoutEffect(()=>{previous.current.children=children;});
-  return <div className={`motion-content ${outgoing?'is-changing':''} direction-${direction}`}>
-    {outgoing&&<div className="motion-outgoing" inert aria-hidden="true">{outgoing}</div>}
+  const transitioning = !reduced && !!outgoing;
+  return <div className={`motion-content ${transitioning?'is-changing':''} direction-${direction}`}>
+    {transitioning&&<div className="motion-outgoing" inert aria-hidden="true">{outgoing}</div>}
     <div key={stage} className="motion-active">{children}</div>
   </div>;
 }

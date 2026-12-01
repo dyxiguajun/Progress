@@ -1,5 +1,8 @@
 services:
   progress:
+    mem_limit: 512m
+    cpus: 1.50
+    pids_limit: 128
     build: .
     restart: unless-stopped
     ports:

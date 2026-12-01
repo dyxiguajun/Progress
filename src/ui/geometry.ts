@@ -2,12 +2,13 @@ import { useLayoutEffect, type RefObject } from 'react';
 
 // A local superellipse approximation, not Apple's private corner geometry.
 // One path is used by resting, moving and expanded surfaces.
-export function continuousPath(width: number, height: number, radius: number) {
+export function continuousPath(width: number, height: number, radius: number, shape: 'round' | 'squircle' = 'squircle') {
   const r = Math.min(radius, width / 2, height / 2), points: string[] = [];
+  const exponent = shape === 'round' ? 1 : .5;
+  const power = (v: number) => Math.sign(v) * Math.pow(Math.abs(v), exponent);
   const corners = [[width-r,r,-Math.PI/2,0],[width-r,height-r,0,Math.PI/2],[r,height-r,Math.PI/2,Math.PI],[r,r,Math.PI,Math.PI*1.5]];
   for (const [cx,cy,start,end] of corners) for (let i=0;i<=16;i++) {
     const angle=start+(end-start)*i/16;
-    const power=(v:number)=>Math.sign(v)*Math.pow(Math.abs(v),2/4);
     points.push(`${(cx+r*power(Math.cos(angle))).toFixed(2)} ${(cy+r*power(Math.sin(angle))).toFixed(2)}`);
   }
   return `M${points.join(' L')} Z`;

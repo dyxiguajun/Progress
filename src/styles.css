@@ -440,8 +440,8 @@ nav button:hover { background: var(--input); }nav button.active { background: va
   .normal-actions { gap: 0; padding: 2px; }
 }
 @keyframes hold-compress {from {transform:scale(1);}to {transform:scale(.975);}}
-@keyframes toolbar-exit {from {opacity:1;transform:translateX(0);}to {opacity:0;transform:translateX(120px);}}
-@keyframes toolbar-enter {from {opacity:0;transform:translateX(70px);}to {opacity:1;transform:translateX(0);}}
+@keyframes toolbar-exit {from {opacity:1;transform:translateX(0);}to {opacity:0;transform:translateX(8px);}}
+@keyframes toolbar-enter {from {opacity:0;transform:translateX(8px);}to {opacity:1;transform:translateX(0);}}
 @media (prefers-reduced-motion:reduce) {.grid-slot>.grid-widget {transform:none!important;rotate:none!important;translate:none!important;}.toolbar-control,.layout-done {animation:none!important;} }
 :root {--card-header-inset:12px;--card-header-height:32px;--card-icon-size:24px;--card-control-size:44px;}
 .grid-slot>.grid-widget>.progress-card {--card-inset:var(--card-header-inset);}.grid-slot .card-header {min-height:var(--card-header-height);}.grid-slot .card-icon {justify-content:center;width:var(--card-icon-size);height:var(--card-header-height);}.grid-slot .card-config {width:var(--card-control-size);height:var(--card-control-size);margin-block:calc((var(--card-header-height) - var(--card-control-size))/2);margin-right:calc((var(--card-icon-size) - var(--card-control-size))/2);}
@@ -563,21 +563,17 @@ nav button:hover { background: var(--input); }nav button.active { background: va
 .modal-content.spotlight .spotlight-input {flex-shrink:0;padding:12px 24px 18px;}
 .modal-content.spotlight .spotlight-results {flex:1;min-height:0;max-height:min(52dvh,400px);}
 .modal-content.spotlight .spotlight-footer {flex-shrink:0;}
-.operation-root[data-phase='opening'] .spotlight-results {opacity:0;}
-.operation-root[data-phase='open'] .spotlight-results>button {animation:search-result-enter 240ms var(--ease-out) both;animation-delay:calc(var(--result-index,0) * 56ms);}
 .operation-root[data-phase='closing'] .spotlight-results {animation:operation-content-cover var(--motion-cover) var(--ease-in) both;}
 .add-identity {display:flex;align-items:center;gap:8px;font-size:var(--type-footnote);}
 .modal-content.add .modal-head {padding:5px 16px 7px;border:0;justify-content:flex-end;}
 .modal-content.add .modal-head>div {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
 .modal-content.add .modal-head>.icon-button {width:32px;height:32px;padding:7px;margin:0;}
 .add-button>[data-shared='add-icon'] {display:inline-flex;align-items:center;justify-content:center;}
-@keyframes search-result-enter {from {opacity:0;transform:translateY(7px);}to {opacity:1;transform:none;}}
 .add-actions {padding:0 8px 10px;display:flex;flex-direction:column;gap:3px;}
 .add-actions button {display:flex;gap:12px;align-items:center;min-height:46px;width:100%;border:0;background:none;text-align:left;border-radius:10px;padding:12px;font-size:var(--type-footnote);}
 .add-actions button:hover,.add-actions button:focus-visible {background:var(--input);}
 .discard-shade {z-index:var(--z-confirm);}
 @media (prefers-reduced-motion:reduce) {
-  .motion-content.is-changing>.motion-active,.motion-content.is-changing>.motion-outgoing {transform:none!important;animation-name:operation-page-in;}
   .operation-backdrop {animation:none;}.operation-root[data-phase='closing'] .operation-backdrop {opacity:0;transition:opacity 120ms;}
 }
 @media (prefers-reduced-transparency:reduce) {.operation-backdrop {backdrop-filter:none!important;background:#14242bb8!important;}}
@@ -675,7 +671,6 @@ h1 {font-size:var(--type-title2);}h2,h3 {font-size:var(--type-body);}h4,h5,h6 {f
 @media(max-width:380px) {.discard-confirm {padding:20px;}.discard-confirm>div {grid-template-columns:1fr;}}
 
 .search-trigger [data-shared="search-input"],.spotlight-placeholder {white-space:nowrap;overflow-wrap:normal;}
-@media(prefers-reduced-motion:reduce) {.operation-root[data-phase="open"] .spotlight-results>button {animation:none;}}
 
 .workspace-scroll {min-width:0;}
 .workspace-scroll.is-horizontal {overflow:auto;max-height:calc(100dvh - 142px);padding:5px 5px 18px;margin:-5px;scroll-padding:12px;overscroll-behavior-x:contain;}

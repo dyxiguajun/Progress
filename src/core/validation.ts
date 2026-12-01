@@ -1,7 +1,7 @@
 import {assertMetrics,normalizeMetrics} from './metrics';
 export {assertMetrics,normalizeMetrics} from './metrics';
 import { iconNames } from './iconCatalog';
-import Ajv from 'ajv';
+import Ajv, { type ValidateFunction } from 'ajv';
 import Ajv2020 from 'ajv/dist/2020';
 import { type Component, type Config, type Workspace } from './model';
 import { layoutsFor, officialLayouts } from './grid';
@@ -11,6 +11,24 @@ const ajv2020 = new Ajv2020({ allErrors: true, strict: false, validateFormats: f
 // Keep dialects separate; the generated-form keyword subset below still applies to both.
 const configValidator = (schema: Component['configSchema']) =>
   schema.$schema?.replace(/#$/, '') === 'https://json-schema.org/draft/2020-12/schema' ? ajv2020 : ajv;
+const compiledConfigs = new Map<string, ValidateFunction>();
+function compileConfig(schema: Component['configSchema']) {
+  const key = JSON.stringify(schema);
+  const cached = compiledConfigs.get(key);
+  if (cached) return cached;
+  const validator = configValidator(schema);
+  try {
+    const validate = validator.compile(schema);
+    if (key.length <= 8192) {
+      if (compiledConfigs.size >= 32) compiledConfigs.delete(compiledConfigs.keys().next().value!);
+      compiledConfigs.set(key, validate);
+    }
+    return validate;
+  } finally {
+    // Ajv otherwise retains every separately parsed request schema by object identity.
+    validator.removeSchema(schema);
+  }
+}
 const object = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
 const finite = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
 const date = (v: unknown) => {
@@ -22,7 +40,7 @@ const date = (v: unknown) => {
 };
 const text = (v: unknown) => typeof v === 'string' && v.length > 0 && v.length <= 200;
 export function configErrors(component: Component, config: Config): string[] {
-  const validate = configValidator(component.configSchema).compile(component.configSchema);
+  const validate = compileConfig(component.configSchema);
   validate(config);
   const errors = (validate.errors ?? []).map(error => {
     const key = String(error.params.missingProperty ?? error.instancePath.slice(1));
@@ -57,7 +75,8 @@ export function assertComponent(value: unknown): asserts value is Component {
   if (!object(value) || !object(value.manifest)) throw new Error('组件缺少 manifest.json。');
   const m = value.manifest;
   if (m.schema !== 'progress/module/v1' || typeof m.id !== 'string' || !/^[a-z][a-z0-9-]*(\.[a-z0-9-]+)+$/.test(m.id) || !text(m.name) || !text(m.author) || typeof m.description !== 'string' || !/^\d+\.\d+\.\d+$/.test(m.version)) throw new Error('组件清单格式或版本无效。');
-  if (!object(m.runtime) || !['time_range', 'manual', 'quota', 'static', 'http', 'codex_usage', 'provider_quota'].includes(m.runtime.type)) throw new Error('组件需要当前版本尚未支持的能力，请使用兼容组件或更新应用。');
+  if (!object(m.runtime) || !['time_range', 'manual', 'quota', 'static', 'http', 'codex_usage', 'provider_quota', 'mi_home'].includes(m.runtime.type)) throw new Error('组件需要当前版本尚未支持的能力，请使用兼容组件或更新应用。');
+  if (m.runtime.type === 'mi_home' && (m.id !== 'dev.progress.mi-home' || Object.keys(m.runtime).some(k => k !== 'type'))) throw new Error('米家连接仅供设备模块使用。');
   if (m.runtime.type === 'codex_usage' && (m.id !== 'dev.progress.codex-usage' || Object.keys(m.runtime).some(k => k !== 'type'))) throw new Error('Codex 连接仅供官方预设使用。');
   if (m.runtime.type === 'static' && m.runtime.entry !== 'data.json') throw new Error('静态组件的数据入口必须是 data.json。');
   if (m.runtime.type === 'http' && (typeof m.runtime.url !== 'string' || !m.runtime.url.length || (m.runtime.refresh_interval !== undefined && (!finite(m.runtime.refresh_interval) || m.runtime.refresh_interval < 5)))) throw new Error('HTTP 配置无效，刷新间隔至少为 5 秒。');
@@ -106,7 +125,7 @@ export function assertComponent(value: unknown): asserts value is Component {
   if (unsupported.length) throw new Error(`配置 Schema 包含尚不支持的关键字：${unsupported.slice(0, 4).join('、')}。路径：${unsupported.slice(0, 4).map(keyword => `$.${keyword}`).join('、')}。请修改 config.schema.json 后重新导入。`);
   if (['title', 'description'].some(key => schema[key] !== undefined && typeof schema[key] !== 'string')) throw new Error('配置 Schema 的标题和说明必须是文字。');
   if (schema.$schema !== undefined && typeof schema.$schema !== 'string') throw new Error('配置 Schema 的版本声明必须是文字。');
-  try { configValidator(schema as Component['configSchema']).compile(schema); } catch { throw new Error('配置 Schema 校验失败，请检查字段定义与 $schema 版本。当前支持 draft-07 与 draft-2020-12 的表单子集。'); }
+  try { compileConfig(schema as Component['configSchema']); } catch { throw new Error('配置 Schema 校验失败，请检查字段定义与 $schema 版本。当前支持 draft-07 与 draft-2020-12 的表单子集。'); }
   if (m.runtime.type === 'static') assertMetrics(value.metrics);
 }
 function assertMobileLayout(layout:any,variants:{id:string}[]) {

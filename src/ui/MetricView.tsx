@@ -1,7 +1,7 @@
 import { ArrowUpRight, Clock3, LoaderCircle } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { compatibleRenderers, proportion, type Card, type Metric, type Renderer } from '../core/model';
-import { numberText, percentageText, metricLabel, formatQuantity, formatRange } from '../core/presentation';
+import { numberText, percentageText, metricLabel, formatQuantity, formatRange, formatCountdown } from '../core/presentation';
 
 export const number = numberText;
 export const dateText = (value: string, withTime = false) => new Date(value).toLocaleString('zh-CN', { month: 'short', day: 'numeric', ...(withTime ? { hour: '2-digit', minute: '2-digit' } : {}) });
@@ -19,11 +19,12 @@ export function MetricView({ metric, renderer, color, now, density = 'large', di
   const iconCenter=!!centerIcon&&(ringCenter==='icon'||ringCenter==='auto'&&density==='compact');
   const isTime = metric.kind === 'time_range';
   const done = isTime && metric.end ? now >= Date.parse(metric.end) : metric.status === 'completed';
+  const countdown = isTime && !metric.start && metric.end ? formatCountdown(metric.end, now) : undefined;
   const quantity = typeof metric.value === 'number' ? formatQuantity(metric.value, metric.unit) : null;
-  const headline = isTime ? (metric.start ? `${percent}` : done ? '已到达' : `${Math.ceil((Date.parse(metric.end!) - now) / 86400000)}`)
+  const headline = isTime ? (metric.start ? percent : countdown?.value ?? '—')
     : quantity ? quantity.value : metric.value ?? '—';
-  const suffix = isTime ? (metric.start ? '%' : done ? '' : '天') : quantity?.unit ?? '';
-  const label = isTime ? metric.start ? '时间已过' : done ? '目标时间已到' : '还有' : metricLabel(metric);
+  const suffix = isTime ? (metric.start ? '%' : countdown?.clock ? '' : countdown?.unit ?? '') : quantity?.unit ?? '';
+  const label = isTime ? metric.start ? '时间已过' : done ? '目标时间已到' : countdown?.clock ? `还有（${countdown.unit}）` : '还有' : metricLabel(metric);
   const percentOnly = metric.unit === '%' && metric.max === 100 && (metric.min ?? 0) === 0;
   const fraction = ['bar','fill'].includes(actualRenderer) && metric.kind === 'range';
   const footer=display?.details!==false&&density!=='compact'?<div className="metric-details">

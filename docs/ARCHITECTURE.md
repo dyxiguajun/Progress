@@ -84,6 +84,10 @@ Imports validate structure/references before applying data; workspace imports us
 
 `portableWorkspace` preserves presentation, both layout profiles and connection relationships. It removes credential references, connection endpoints/account bindings, network/background consent and device-specific connection fields, marks connections for reconnection, and clears Codex account configuration. It rejects known credential-shaped legacy configuration. Ordinary HTTP instance URLs remain configuration: private endpoints can still be sensitive, so use synthetic exports for public examples.
 
+## Lifecycle Manager
+
+[Control Panel](LIFECYCLE.md) keeps long-term obligations, dated occurrences, explicit resolutions, and reminder records alongside the workspace. Both local and hosted storage run the same calendar and recurrence rules from `src/core/lifecycle.ts`. The account server runs a periodic scan against the account-scoped SQLite data. Static builds use origin-local storage and check reminders while the view is open.
+
 ## Layout and rendering
 
 [`grid.ts`](../src/core/grid.ts) resolves capacity from the actual canvas, chooses a supported integer-span variant and performs placement/local collision reflow. The official layout set contains the sixteen rectangular sizes from 1×1 through 4×4. Component-specific declarations may provide a subset and deterministic fallback chains.

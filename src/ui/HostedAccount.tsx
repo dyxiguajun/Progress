@@ -1,10 +1,13 @@
-import { Chrome, Github, KeyRound, Link2, LogIn, LogOut, Mail, UserRound, Users } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
+import { Chrome, Github, KeyRound, Link2, LogIn, LogOut, Mail, Repeat2, UserRound, Users } from 'lucide-react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { App } from '../App';
 import { demoWorkspace, emptyWorkspace, upgradeWorkspace } from '../core/components';
+import { readHostedDraft, restoreHostedGrants, saveHostedGrants, strongWorkspaceRevision, workspaceRevision, writeHostedDraft, type HostedDraft } from '../core/hostedWorkspace';
 import type { Workspace } from '../core/model';
-import { portableWorkspace } from '../core/packages';
+import { packageWorkspace, portableWorkspace } from '../core/packages';
 import { localMetrics } from '../core/runtime';
+import { download } from '../core/storage';
 import type { UiStyle } from '../core/uiStyle';
 import { assertWorkspace } from '../core/validation';
 import { MetricView } from './MetricView';
@@ -14,10 +17,12 @@ import './hosted-account.css';
 type User = { id: string; username: string; role: 'admin' | 'member'; email?: string | null; emailVerified?: boolean; identities?: string[] };
 type ManagedUser = Pick<User, 'id' | 'username' | 'role'> & { enabled: boolean };
 type Providers = { google: boolean; github: boolean };
-type Session = { user: User | null; providers?: Providers };
+type Session = { user: User | null; providers?: Providers; registration?: boolean };
+type LeaveAccount = (action: 'logout' | 'switch') => void;
 const api = '/api/v1/auth';
 const workspaces = '/api/v1/workspace';
 const providerNames: Record<keyof Providers, string> = { google: 'Google', github: 'GitHub' };
+const SignupProof = lazy(() => import('./SignupProof'));
 
 class RequestError extends Error {
   constructor(readonly status: number, readonly code = '') { super(code); }
@@ -39,11 +44,16 @@ async function request(path: string, method = 'GET', body?: unknown, headers: Re
 function message(error: unknown) {
   if (error instanceof RequestError) {
     if (error.status === 429) return '请求过多，请稍后重试。';
-    if (error.code === 'invalid_login') return '用户名或密码有误，或账号已停用。';
+    if (error.code === 'invalid_login') return '账号或密码有误，或账号已停用。';
+    if (error.code === 'registration_closed') return '自助注册暂未开放。';
+    if (error.code === 'signup_verification_failed') return '验证已失效，请重新完成验证。';
+    if (error.code === 'invalid_signup_identifier') return '请输入有效邮箱，或使用 3–32 位、以字母或数字开头的用户名。';
+    if (error.code === 'invalid_signup_password') return '密码至少 8 个字符，最多 128 字节。';
+    if (error.code === 'email_in_use') return '该邮箱已注册，请直接登录。';
     if (error.code === 'user_exists') return '该用户名已存在。';
-    if (error.code === 'email_exists') return '该邮箱已被注册。';
-    if (error.code === 'user_limit') return '已达到用户数量上限。';
-    if (error.status === 422) return '请检查输入：用户名以字母或数字开头、3-32 位，邮箱格式正确，密码 8 个字符以上。';
+    if (error.code === 'user_limit') return '已达到活跃账号上限。可先停用一个普通账号。';
+    if (error.code === 'invalid_password') return '请检查当前密码。新密码至少 8 个字符，最多 128 字节。';
+    if (error.status === 422) return '用户名须以字母或数字开头，总长 3–32 位。密码至少 8 个字符，最多 128 字节。';
     if (error.status === 401) return '登录已失效，请重新登录。';
     if (error.status === 403) return '当前账号没有权限执行此操作。';
   }
@@ -53,7 +63,7 @@ function message(error: unknown) {
 function oauthMessage(code: string) {
   if (code === 'provider_unavailable') return '该第三方登录暂未开放，请使用账号密码登录。';
   if (code === 'identity_taken') return '该第三方账号已绑定其他用户。';
-  if (code === 'user_limit') return '已达到用户数量上限。';
+  if (code === 'identity_unlinked') return '请先用用户名或邮箱登录，再到设置中绑定该账号。';
   if (code === 'unauthorized') return '请先登录后再绑定第三方账号。';
   if (code === 'invalid_login') return '该第三方账号关联的用户不可用。';
   if (code === 'retry_later') return '请求过多，请稍后重试。';
@@ -63,27 +73,53 @@ function oauthMessage(code: string) {
 async function loadAccountWorkspace(accountId: string) {
   const account = { 'X-Progress-Account': accountId };
   const response = await request(workspaces, 'GET', undefined, account);
-  let revision = response.headers.get('ETag');
-  if (!revision) throw new Error('Missing workspace revision');
+  let revision = workspaceRevision(response.headers);
   const stored: unknown = await response.json();
   if (stored !== null) assertWorkspace(stored);
-  const workspace = upgradeWorkspace(stored ?? emptyWorkspace());
-  let saved = workspace;
+  const workspace = await restoreHostedGrants(accountId, upgradeWorkspace(stored ?? emptyWorkspace()));
+  let saved = JSON.stringify(portableWorkspace(workspace));
+  let recovery = readHostedDraft(accountId);
+  if (recovery && JSON.stringify(recovery.workspace) === saved) {
+    writeHostedDraft(accountId);
+    recovery = undefined;
+  }
+  let pending: HostedDraft | undefined;
   let queue = Promise.resolve();
   function persist(next: Workspace) {
+    if (next === workspace && !pending) return queue;
+    let draft: HostedDraft;
+    try { draft = { revision, workspace: portableWorkspace(next) }; }
+    catch (error) { return Promise.reject(error); }
+    pending = draft;
+    writeHostedDraft(accountId, draft);
     const write = queue.catch(() => {}).then(async () => {
-      if (next === saved) return;
+      await saveHostedGrants(accountId, next);
       try {
-        const response = await request(workspaces, 'PUT', portableWorkspace(next), { ...account, 'If-Match': revision! });
-        revision = response.headers.get('ETag');
-        if (!revision) throw new Error('Missing workspace revision');
-        saved = next;
+        const body = JSON.stringify(draft.workspace);
+        if (body !== saved) {
+          try {
+            const response = await request(workspaces, 'PUT', draft.workspace, { ...account, 'If-Match': revision });
+            revision = workspaceRevision(response.headers);
+          } catch (error) {
+            if (!(error instanceof RequestError && error.status === 412)) throw error;
+            // The server may have saved the write before the browser lost its reply.
+            const latest = await request(workspaces, 'GET', undefined, account);
+            if (JSON.stringify(await latest.json()) !== body) throw error;
+            revision = workspaceRevision(latest.headers);
+          }
+          saved = body;
+        }
+        if (pending === draft) pending = undefined;
+        else if (pending) pending.revision = revision;
+        writeHostedDraft(accountId, pending);
       } catch (error) {
         if (error instanceof RequestError && error.status === 412) {
-          throw new Error('另一处已修改工作区。请先导出当前更改，再重新打开页面。');
+          throw new Error('服务器工作区已在其他地方更改。本页保留了草稿，刷新后可导出。');
         }
-        if (error instanceof RequestError && (error.status === 401 || error.code === 'account_changed')) throw new Error('登录已失效。请先导出尚未保存的更改。');
+        if (error instanceof RequestError && (error.status === 401 || error.code === 'account_changed')) throw new Error('登录已失效。重新登录原账号后可恢复草稿。');
+        if (error instanceof RequestError && error.status === 429) throw new Error('保存过于频繁。工作区草稿已保留，请稍后刷新重试。');
         if (error instanceof RequestError && error.status === 413) throw new Error('工作区超过服务器存储上限。请减少内容后重试。');
+        if (error instanceof RequestError && error.status === 422) throw new Error('服务器无法保存当前工作区格式。请导出草稿，再检查最近的修改。');
         if (!(error instanceof RequestError) && error instanceof Error && /凭据/.test(error.message)) throw error;
         throw new Error('无法保存到服务器。请检查连接，或先导出当前工作区。');
       }
@@ -91,65 +127,69 @@ async function loadAccountWorkspace(accountId: string) {
     queue = write;
     return write;
   }
-  return { workspace, persist, flush: () => queue };
+  return { workspace, persist, flush: () => queue, recovery, canRestore: !!recovery && strongWorkspaceRevision(recovery.revision) === revision };
 }
 
 function PasswordInput({ label = '密码', value, onChange, fresh = false }: {
   label?: string; value: string; onChange: (value: string) => void; fresh?: boolean;
 }) {
-  return <label className="field"><span>{label}</span><input type="password" required
+  return <label className="field"><span>{label}</span><input type="password" name={fresh ? 'newPassword' : 'password'} required
     autoComplete={fresh ? 'new-password' : 'current-password'} minLength={fresh ? 8 : undefined} maxLength={128}
     value={value} onChange={event => onChange(event.target.value)}/></label>;
 }
 
-function AuthDialog({ close, onLogin, providers }: { close: () => void; onLogin: (user: User) => void; providers: Providers }) {
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+function AuthDialog({ close, onLogin, providers, register, switchMode }: {
+  close: () => void; onLogin: (user: User) => void; providers: Providers; register: boolean; switchMode?: () => void;
+}) {
   const [username, setUsername] = useState('');
-  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
+  const [proof, setProof] = useState('');
+  const [proofRetry, setProofRetry] = useState(0);
   async function submit(event: FormEvent) {
     event.preventDefault(); setNotice('');
-    if (mode === 'register' && password !== confirm) { setNotice('两次输入的密码不一致。'); return; }
+    if (busy || register && !proof) return;
     setBusy(true);
     try {
-      const response = await request(api + (mode === 'login' ? '/login' : '/register'), 'POST',
-        mode === 'login' ? { username, password } : { username, email, password });
+      const response = await request(api + (register ? '/register' : '/login'), 'POST',
+        { username, password, ...(register && { proof }) });
       const { user } = await response.json() as Session;
       if (!user) throw new Error('Missing user');
       onLogin(user);
-    } catch (error) { setNotice(message(error)); }
+    } catch (error) {
+      setNotice(message(error));
+      if (error instanceof RequestError && error.code === 'signup_verification_failed') {
+        setProof(''); setProofRetry(value => value + 1);
+      }
+    }
     finally { setBusy(false); }
   }
   const oauth = (Object.keys(providerNames) as (keyof Providers)[]).filter(provider => providers[provider]);
-  return <Modal title={mode === 'login' ? '登录 Progress' : '注册 Progress'} onClose={() => { if (!busy) close(); }}>
+  return <Modal title={register ? '注册 Progress' : '登录 Progress'} onClose={() => { if (!busy) close(); }}>
     <form className="hosted-account-form" onSubmit={submit}>
-      {mode === 'register' && <label className="field"><span>邮箱</span><input required type="email" autoComplete="email"
-        maxLength={254} value={email} onChange={event => setEmail(event.target.value)}/></label>}
-      <label className="field"><span>{mode === 'login' ? '用户名或邮箱' : '用户名'}</span><input required data-autofocus
-        autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={mode === 'login' ? 254 : 32}
-        pattern={mode === 'register' ? String.raw`[a-zA-Z0-9][a-zA-Z0-9_.\-]{2,31}` : undefined}
+      <label className="field"><span>用户名或邮箱</span><input required data-autofocus name="username"
+        autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={254}
         value={username} onChange={event => setUsername(event.target.value)}/></label>
-      <PasswordInput value={password} onChange={setPassword} fresh={mode === 'register'}/>
-      {mode === 'register' && <PasswordInput label="重复密码" value={confirm} onChange={setConfirm} fresh/>}
-      {mode === 'register' && <small className="hosted-field-hint">邮箱验证功能维护中，注册后即可直接使用。</small>}
+      <PasswordInput value={password} onChange={setPassword} fresh={register}/>
+      {register && <Suspense fallback={<p role="status">正在加载验证…</p>}>
+        <SignupProof key={proofRetry} onVerify={setProof}/>
+      </Suspense>}
       {notice && <p role="alert">{notice}</p>}
       <div className="hosted-account-actions">
-        <button type="button" className="text-button" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setNotice(''); }}>
-          {mode === 'login' ? '没有账号？注册' : '已有账号？登录'}
-        </button>
-        <button type="submit" className="button primary" disabled={busy}>
-          {busy ? (mode === 'login' ? '正在登录…' : '正在注册…') : (mode === 'login' ? '登录' : '注册')}
+        {switchMode && <button type="button" className="button secondary" disabled={busy} onClick={switchMode}>
+          {register ? '返回登录' : '注册账号'}
+        </button>}
+        <button type="submit" className="button primary" disabled={busy || register && !proof}>
+          {register ? busy ? '正在注册…' : '注册' : busy ? '正在登录…' : '登录'}
         </button>
       </div>
-      {!!oauth.length && <>
+      {!register && !!oauth.length && <>
         <p className="hosted-oauth-divider"><span>或</span></p>
         <div className="hosted-oauth">
           {oauth.map(provider => <a key={provider} className="button secondary" href={`${api}/oauth/${provider}/start`}>
             {provider === 'google' ? <Chrome size={16}/> : <Github size={16}/>}
-            {mode === 'login' ? `使用 ${providerNames[provider]} 登录` : `使用 ${providerNames[provider]} 注册`}
+            使用 {providerNames[provider]} 登录
           </a>)}
         </div>
       </>}
@@ -157,43 +197,49 @@ function AuthDialog({ close, onLogin, providers }: { close: () => void; onLogin:
   </Modal>;
 }
 
-function AccountMenu({ user, busy, onManage, onPassword, onLogout }: {
-  user: User; busy: boolean; onManage: () => void; onPassword: () => void; onLogout: () => void;
+function AccountMenu({ user, busy, onManage, onPassword, onLeave }: {
+  user: User; busy: boolean; onManage: () => void; onPassword: () => void; onLeave: LeaveAccount;
 }) {
-  const [open, setOpen] = useState(false);
-  const wrap = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const pointer = (event: PointerEvent) => { if (event.target instanceof Node && !wrap.current?.contains(event.target)) setOpen(false); };
-    const key = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false); };
-    document.addEventListener('pointerdown', pointer);
-    document.addEventListener('keydown', key);
-    return () => { document.removeEventListener('pointerdown', pointer); document.removeEventListener('keydown', key); };
-  }, [open]);
-  const act = (action: () => void) => () => { setOpen(false); action(); };
-  return <div className="hosted-account-menu toolbar-control" ref={wrap}>
-    <button className="icon-button" aria-label={`账号 ${user.username}`} title={user.username}
-      aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(value => !value)}><UserRound size={19}/></button>
-    {open && <div className="popover hosted-account-popover" role="menu">
-      <div className="hosted-account-identity">
-        <strong>{user.username}</strong>
-        <span>{user.role === 'admin' ? '管理员' : '普通用户'}{user.email ? ` · ${user.email}` : ''}</span>
-      </div>
-      {user.role === 'admin' && <button role="menuitem" onClick={act(onManage)}><Users size={16}/>用户管理</button>}
-      <button role="menuitem" onClick={act(onPassword)}><KeyRound size={16}/>更改密码</button>
-      <button role="menuitem" className="danger" disabled={busy} onClick={act(onLogout)}><LogOut size={16}/>退出登录</button>
-    </div>}
+  return <DropdownMenu.Root modal={false}>
+    <DropdownMenu.Trigger asChild>
+      <button type="button" className="icon-button toolbar-control" aria-label={`账号 ${user.username}`}
+        title={user.username} disabled={busy}><UserRound size={19}/></button>
+    </DropdownMenu.Trigger>
+    <DropdownMenu.Portal>
+      <DropdownMenu.Content className="hosted-account-popover" align="end" sideOffset={6} collisionPadding={12}>
+        <DropdownMenu.Label className="hosted-account-identity">
+          <strong>{user.username}</strong>
+          <span>{user.role === 'admin' ? '管理员' : '普通用户'}{user.email && user.email !== user.username ? ` · ${user.email}` : ''}</span>
+        </DropdownMenu.Label>
+        {user.role === 'admin' && <DropdownMenu.Item onSelect={onManage}><Users size={16}/>用户管理</DropdownMenu.Item>}
+        <DropdownMenu.Item onSelect={onPassword}><KeyRound size={16}/>更改密码</DropdownMenu.Item>
+        <DropdownMenu.Item onSelect={() => onLeave('switch')}><Repeat2 size={16}/>切换账号</DropdownMenu.Item>
+        <DropdownMenu.Item className="danger" onSelect={() => onLeave('logout')}><LogOut size={16}/>退出登录</DropdownMenu.Item>
+      </DropdownMenu.Content>
+    </DropdownMenu.Portal>
+  </DropdownMenu.Root>;
+}
+
+function SessionActions({ busy, onLeave }: { busy: boolean; onLeave: LeaveAccount }) {
+  return <div className="hosted-account-actions">
+    <button className="button secondary" disabled={busy} onClick={() => onLeave('switch')}><Repeat2 size={16}/>切换账号</button>
+    <button className="button secondary danger" disabled={busy} onClick={() => onLeave('logout')}>
+      <LogOut size={16}/>{busy ? '正在退出…' : '退出登录'}
+    </button>
   </div>;
 }
 
-function Guest({ login, notice }: { login: () => void; notice: string }) {
+function Guest({ login, register, notice }: { login: () => void; register?: () => void; notice: string }) {
   const [now] = useState(Date.now);
   const [sample] = useState(() => demoWorkspace(new Date(now)));
   useEffect(() => { document.documentElement.dataset.theme = 'system'; }, []);
   return <main className="hosted-demo">
     <header className="hosted-demo-header">
       <div className="brand"><div className="brand-mark"><i/><i/><i/></div><strong>进度</strong></div>
-      <button onClick={login} className="button primary"><LogIn size={18}/>登录 / 注册</button>
+      <div className="hosted-account-actions">
+        {register && <button onClick={register} className="button secondary">注册</button>}
+        <button onClick={login} className="button primary"><LogIn size={18}/>登录</button>
+      </div>
     </header>
     {notice && <p className="hosted-guest-notice" role="alert">{notice}</p>}
     <section aria-labelledby="sample-title">
@@ -287,12 +333,14 @@ function ChangePassword({ close, onChange }: { close: () => void; onChange: () =
 export function HostedAccount({ uiStyle }: { uiStyle: UiStyle }) {
   const [user, setUser] = useState<User | null | undefined>(undefined);
   const [providers, setProviders] = useState<Providers>({ google: false, github: false });
+  const [registrationEnabled, setRegistrationEnabled] = useState(false);
   const [workspace, setWorkspace] = useState<Awaited<ReturnType<typeof loadAccountWorkspace>>>();
-  const [modal, setModal] = useState<'auth' | 'users' | 'password'>();
+  const [modal, setModal] = useState<'auth' | 'register' | 'users' | 'password'>();
   const [notice, setNotice] = useState('');
   const [banner, setBanner] = useState('');
   const [retry, setRetry] = useState(0);
   const [busy, setBusy] = useState(false);
+  const sessionChanging = useRef(false);
   const reset = useCallback((text = '') => { setUser(null); setWorkspace(undefined); setModal(undefined); setNotice(text); }, []);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -313,6 +361,7 @@ export function HostedAccount({ uiStyle }: { uiStyle: UiStyle }) {
     void request(api + '/session').then(response => response.json() as Promise<Session>).then(session => {
       if (!active) return;
       setProviders(session.providers ?? { google: false, github: false });
+      setRegistrationEnabled(session.registration === true);
       setUser(session.user);
     }).catch(error => { if (active) setNotice(message(error)); });
     return () => { active = false; };
@@ -331,33 +380,63 @@ export function HostedAccount({ uiStyle }: { uiStyle: UiStyle }) {
   }, [user, retry, reset]);
   useEffect(() => {
     if (!user) return;
+    let active = true;
     const verify = () => {
       if (document.hidden) return;
       void request(api + '/session').then(response => response.json() as Promise<Session>).then(session => {
-        if (session.user?.id !== user.id) reset('登录已失效，请重新登录。');
+        if (active && !sessionChanging.current && session.user?.id !== user.id) reset('登录已失效，请登录原账号恢复草稿。');
       }).catch(() => {});
     };
     const timer = window.setInterval(verify, 60000);
     document.addEventListener('visibilitychange', verify);
-    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', verify); };
+    return () => { active = false; window.clearInterval(timer); document.removeEventListener('visibilitychange', verify); };
   }, [user, reset]);
-  async function logout() {
-    setNotice(''); setBusy(true);
+  async function leaveAccount(action: 'logout' | 'switch') {
+    if (!user || sessionChanging.current || busy) return;
+    sessionChanging.current = true;
+    setBanner(''); setBusy(true);
     try {
       try { await workspace?.flush(); } catch {
-        if (!window.confirm('有更改尚未保存。确定退出？')) return;
+        const label = action === 'switch' ? '切换账号' : '退出登录';
+        if (!window.confirm(`有更改尚未保存到服务器。返回此账号后可以恢复或导出本页草稿。确定${label}？`)) return;
       }
-      await request(api + '/logout', 'POST'); reset('已退出登录。');
-    } catch (error) { setBanner(message(error)); }
-    finally { setBusy(false); }
+      await request(api + '/logout', 'POST', undefined, { 'X-Progress-Account': user.id });
+      reset(action === 'logout' ? '已退出登录。' : '');
+      if (action === 'switch') setModal('auth');
+    } catch (error) {
+      if (error instanceof RequestError && error.code === 'account_changed') {
+        reset();
+        setUser(undefined);
+        setRetry(value => value + 1);
+        setBanner('此浏览器已在另一标签页切换账号。');
+      } else setBanner(message(error));
+    }
+    finally { sessionChanging.current = false; setBusy(false); }
   }
-  const account = user && <section className="settings-panel">
+  async function resolveDraft(restore: boolean) {
+    if (!user || !workspace?.recovery) return;
+    setBusy(true);
+    try {
+      if (restore && !workspace.canRestore) return;
+      const initial = restore
+        ? await restoreHostedGrants(user.id, upgradeWorkspace(workspace.recovery.workspace))
+        : workspace.workspace;
+      if (!restore) writeHostedDraft(user.id);
+      setWorkspace(current => current === workspace ? { ...workspace, workspace: initial, recovery: undefined } : current);
+    } finally { setBusy(false); }
+  }
+  const sessionActions = <SessionActions busy={busy} onLeave={action => void leaveAccount(action)}/>;
+  const account = user && <section className="settings-panel hosted-account-settings">
     <h2>账号</h2>
-    <div className="settings-row"><strong><UserRound size={16}/> {user.username}</strong>
+    <div className="settings-row hosted-account-settings-row">
+      <div className="hosted-account-name"><strong>{user.username}</strong>
+        <span>{user.role === 'admin' ? '管理员' : '普通用户'}</span></div>
+      {sessionActions}
+    </div>
+    <div className="settings-row hosted-account-settings-row"><strong>账号管理</strong>
       <div className="hosted-account-actions">
         {user.role === 'admin' && <button className="button secondary" onClick={() => setModal('users')}>用户管理</button>}
         <button className="button secondary" onClick={() => setModal('password')}>更改密码</button>
-        <button className="button secondary" disabled={busy} onClick={() => void logout()}><LogOut size={16}/>退出登录</button>
       </div>
     </div>
     <div className="settings-row"><strong><Mail size={16}/> 邮箱</strong>
@@ -378,15 +457,35 @@ export function HostedAccount({ uiStyle }: { uiStyle: UiStyle }) {
   </section>;
   return <>
     {banner && <p className="hosted-banner" role="status">{banner}</p>}
-    {user === null ? <Guest login={() => setModal('auth')} notice={notice}/> : user && workspace
+    {user === null ? <Guest login={() => setModal('auth')} register={registrationEnabled ? () => setModal('register') : undefined} notice={notice}/> : user && workspace?.recovery
+      ? <main className="hosted-demo">
+        <h1>恢复工作区草稿</h1>
+        <p>{workspace.canRestore ? '本机有尚未保存的更改。' : '服务器工作区已更新。可以导出本机草稿，再手动导入所需内容。'}</p>
+        {notice && <p role="alert">{notice}</p>}
+        <div className="hosted-account-actions">
+          <button className="button secondary" disabled={busy} onClick={() => {
+            void packageWorkspace(workspace.recovery!.workspace).then(bytes => download('workspace-draft.progresspack', bytes))
+              .catch(() => setNotice('草稿导出失败，请重试。'));
+          }}>导出草稿</button>
+          <button className="button secondary" disabled={busy} onClick={() => {
+            if (window.confirm('放弃本机草稿并打开服务器工作区？')) void resolveDraft(false);
+            }}>使用服务器版本</button>
+          {workspace.canRestore && <button className="button primary" disabled={busy} onClick={() => void resolveDraft(true)}>恢复草稿</button>}
+        </div>
+        <div className="hosted-workspace-session">{sessionActions}</div>
+      </main> : user && workspace
       ? <App key={user.id} initialWorkspace={workspace.workspace} initialUiStyle={uiStyle} hosted={{
+        accountId: user.id,
         persist: workspace.persist,
         settings: account,
-        menu: <AccountMenu user={user} busy={busy} onManage={() => setModal('users')} onPassword={() => setModal('password')} onLogout={() => void logout()}/>,
+        menu: <AccountMenu user={user} busy={busy} onManage={() => setModal('users')} onPassword={() => setModal('password')} onLeave={action => void leaveAccount(action)}/>,
       }}/>
       : <main className="hosted-demo"><p role={notice ? 'alert' : 'status'}>{notice || '正在加载工作区…'}</p>
-        {notice && <button className="button secondary" onClick={() => setRetry(value => value + 1)}>重试</button>}</main>}
-    {modal === 'auth' && <AuthDialog providers={providers} close={() => setModal(undefined)} onLogin={value => { setModal(undefined); setUser(value); }}/>}
+        {notice && <button className="button secondary" disabled={busy} onClick={() => setRetry(value => value + 1)}>重试</button>}
+        {user && <div className="hosted-workspace-session">{sessionActions}</div>}</main>}
+    {(modal === 'auth' || modal === 'register') && <AuthDialog key={modal} register={modal === 'register'} providers={providers}
+      close={() => setModal(undefined)} switchMode={registrationEnabled ? () => setModal(modal === 'register' ? 'auth' : 'register') : undefined}
+      onLogin={value => { setModal(undefined); setUser(value); }}/>}
     {modal === 'users' && user?.role === 'admin' && <UserManagement close={() => setModal(undefined)}/>}
     {modal === 'password' && user && <ChangePassword close={() => setModal(undefined)} onChange={() => reset('密码已更改，请重新登录。')}/>}
   </>;
