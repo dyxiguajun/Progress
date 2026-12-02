@@ -108,7 +108,7 @@
           ],
           "properties": {
             "type": {
-              "const": "provider_quota"
+              "enum": ["provider_quota", "mi_home"]
             }
           },
           "additionalProperties": false

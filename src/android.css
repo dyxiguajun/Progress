@@ -1,0 +1,265 @@
+/* The profiles supply semantic colors and component tokens from the UI pack. */
+.android-navigation { display: none; }
+:root[data-platform='android'][data-ui-system] {
+  --bg: var(--ui-background);
+  --panel: var(--ui-surface);
+  --side: var(--ui-surface);
+  --ink: var(--ui-text);
+  --muted: var(--ui-muted);
+  --line: var(--ui-outline);
+  --primary: var(--ui-primary);
+  --on-primary: var(--ui-on-primary);
+  --soft: var(--ui-primary-container);
+  --input: color-mix(in srgb, var(--ui-surface) 72%, var(--ui-background));
+  --radius-card: var(--ui-radius-card);
+  --radius-button: var(--ui-radius-control);
+  --motion-fast: var(--ui-motion-quick);
+  --motion-surface: var(--ui-motion-panel);
+  --ease-out: var(--ui-ease-panel);
+  --android-safe-top: max(var(--safe-area-inset-top, 0px), env(safe-area-inset-top, 0px));
+  --android-safe-right: max(var(--safe-area-inset-right, 0px), env(safe-area-inset-right, 0px));
+  --android-safe-bottom: max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px));
+  --android-safe-left: max(var(--safe-area-inset-left, 0px), env(safe-area-inset-left, 0px));
+  background-color: var(--bg);
+  color: var(--ink);
+}
+
+:root[data-platform='android'][data-ui-system='oppo-coui'] {
+  --ui-background: light-dark(#f4f7fa, #050608);
+  --ui-surface: light-dark(#fff, #1b1c20);
+  --ui-primary: light-dark(#056bab, #66e4f2);
+  --ui-on-primary: light-dark(#fff, #00010e);
+  --ui-primary-container: light-dark(#c5f2f2, #17373d);
+  --ui-on-primary-container: light-dark(#123c50, #c5f2f2);
+  --ui-text: light-dark(#162532, #f3f5f8);
+  --ui-muted: light-dark(#4b5a67, #aeb7c3);
+  --ui-outline: light-dark(#dce6ee, #343842);
+  --ui-glass: light-dark(rgb(255 255 255 / .94), rgb(27 28 32 / .94));
+  --preference-radius: 24px;
+  --preference-row-height: 60px;
+  --preference-popup-radius: 28px;
+  --android-nav-height: 60px;
+}
+
+:root[data-platform='android'][data-ui-system='material-3'] {
+  --preference-radius: var(--ui-radius-card);
+  --preference-row-height: 64px;
+  --preference-popup-radius: 16px;
+  --android-nav-height: 72px;
+  --md-sys-color-primary: var(--ui-primary);
+  --md-sys-color-on-primary: var(--ui-on-primary);
+  --md-sys-color-outline: var(--ui-muted);
+  --md-sys-color-surface-container-highest: color-mix(in srgb, var(--ui-surface) 82%, var(--ui-muted));
+}
+
+[data-platform='android'] :is(.settings-panel, .preference-group-surface) {
+  color: var(--ink);
+  border: 0;
+  border-radius: var(--preference-radius);
+  box-shadow: none;
+}
+[data-platform='android'] .settings-panel { padding: 15px 16px 6px; }
+[data-platform='android'] .settings-row { min-height: 56px; }
+[data-platform='android'] .settings-row strong { font-size: var(--type-body); }
+[data-platform='android'] .settings-row .button,
+[data-platform='android'] .server-address-actions > *,
+[data-platform='android'] .library-uninstall { min-height: var(--ui-target-size); }
+[data-platform='android'] .server-workspace .field input { width: 100%; font-size: 16px; }
+[data-platform='android'] .button { border-radius: var(--radius-button); }
+[data-platform='android'] .library-item { min-height: 64px; }
+[data-platform='android'] .library-list { padding-block: 3px; }
+[data-platform='android'] .search-box { border-radius: var(--ui-radius-pill); }
+
+.preference-group { margin-bottom: var(--ui-space-md); }
+.preference-group h2 {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 4px var(--ui-space-md);
+  color: var(--ui-muted);
+  font-size: .8125rem;
+  font-weight: 600;
+}
+[data-platform='android'] .preference-group-surface {
+  padding: 0;
+  overflow: clip;
+  border-radius: var(--preference-radius);
+}
+.preference-row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  column-gap: 12px;
+  align-items: center;
+  width: 100%;
+  min-height: var(--preference-row-height);
+  padding: 10px var(--ui-space-md);
+  text-align: start;
+  color: var(--ui-text);
+  background: transparent;
+  border: 0;
+  font: inherit;
+}
+.preference-row:focus-visible { outline-offset: -3px; }
+.preference-icon { color: var(--ui-primary); }
+.preference-description { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.preference-description strong { font-size: 1rem; font-weight: 550; line-height: 1.28; }
+.preference-description small { font-size: .8125rem; line-height: 1.35; color: var(--ui-muted); }
+.preference-value { display: inline-flex; align-items: center; gap: 5px; color: var(--ui-muted); font-size: .875rem; }
+.preference-select:active, .preference-toggle:active {
+  background: color-mix(in srgb, var(--ui-text) 10%, var(--ui-surface));
+}
+[data-ui-system='material-3'] .preference-row + .preference-row { border-top: 1px solid var(--ui-outline); }
+[data-ui-system='material-3'] .preference-row { column-gap: 16px; }
+.preference-toggle input {
+  appearance: none;
+  width: 46px;
+  height: 26px;
+  margin: 0;
+  position: relative;
+  border: 0;
+  border-radius: var(--ui-radius-pill);
+  background: color-mix(in srgb, var(--ui-muted) 34%, var(--ui-surface));
+  cursor: pointer;
+  transition: background var(--ui-motion-quick) var(--ui-ease-quick);
+}
+.preference-toggle input::before {
+  content: '';
+  position: absolute;
+  inset: 3px auto 3px 3px;
+  width: 20px;
+  border-radius: 50%;
+  background: light-dark(#fff, #e9eef5);
+  transition: transform var(--ui-motion-quick) var(--ui-ease-quick);
+}
+.preference-toggle input:checked { background: var(--ui-primary); }
+.preference-toggle input:checked::before { transform: translateX(20px); background: var(--ui-on-primary); }
+.preference-row md-switch { justify-self: end; }
+
+[data-platform='android'] .preference-popup {
+  position: fixed;
+  inset: auto;
+  width: min(218px, calc(100vw - 24px));
+  max-height: calc(100dvh - var(--android-safe-top) - var(--android-safe-bottom) - 16px);
+  margin: 0;
+  padding: 6px;
+  border-radius: var(--preference-popup-radius);
+  background: color-mix(in srgb, var(--ui-surface) 93%, var(--ui-text));
+  border: 1px solid var(--ui-outline);
+  box-shadow: 0 8px 28px rgb(0 0 0 / .26);
+  color: var(--ui-text);
+}
+.preference-popup::backdrop { background: rgb(0 0 0 / .36); }
+.preference-popup [role='menuitemradio'] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 14px;
+  width: 100%;
+  min-height: 48px;
+  border: 0;
+  border-radius: var(--ui-radius-control);
+  background: transparent;
+  color: var(--ui-text);
+  font: inherit;
+  text-align: start;
+}
+.preference-popup [role='menuitemradio'][aria-checked='true'] {
+  color: var(--ui-on-primary-container);
+  background: var(--ui-primary-container);
+}
+.preference-popup [role='menuitemradio']:focus-visible { outline-offset: -2px; }
+
+@media (max-width: 680px) {
+  [data-platform='android'] .dashboard-settings,
+  [data-platform='android'] .management-back { display: none; }
+  [data-platform='android'] .android-navigation {
+    position: fixed;
+    z-index: 8;
+    inset: auto 0 0;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    align-items: center;
+    min-height: calc(var(--android-nav-height) + var(--android-safe-bottom));
+    padding: 4px max(8px, var(--android-safe-right)) calc(4px + var(--android-safe-bottom)) max(8px, var(--android-safe-left));
+    border-top: 1px solid var(--line);
+    background: var(--panel);
+  }
+  [data-ui-system='oppo-coui'] .android-navigation {
+    inset: auto max(16px, var(--android-safe-right)) calc(8px + var(--android-safe-bottom)) max(16px, var(--android-safe-left));
+    min-height: var(--android-nav-height);
+    padding: 4px;
+    border: 1px solid var(--line);
+    border-radius: var(--ui-radius-pill);
+    box-shadow: 0 4px 18px rgb(0 0 0 / .14);
+  }
+  [data-platform='android'] .android-navigation button {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 3px;
+    min-height: 52px;
+    min-width: 0;
+    padding: 0 4px;
+    border: 0;
+    border-radius: var(--ui-radius-pill);
+    background: transparent;
+    color: var(--muted);
+    font-size: var(--ui-label-size);
+    line-height: 1.15;
+    text-align: center;
+  }
+  [data-platform='android'] .android-navigation button[aria-current] { font-weight: 600; }
+  [data-ui-system='oppo-coui'] .android-navigation button[aria-current] {
+    color: var(--ui-on-primary-container);
+    background: var(--ui-primary-container);
+  }
+  [data-platform='android'] .android-nav-icon {
+    width: 56px;
+    height: 28px;
+    border-radius: var(--ui-radius-pill);
+    display: grid;
+    place-items: center;
+  }
+  [data-ui-system='material-3'] .android-navigation button[aria-current] .android-nav-icon {
+    color: var(--ui-on-primary-container);
+    background: var(--ui-primary-container);
+  }
+  [data-platform='android'] .page-content { padding-bottom: calc(28px + var(--android-nav-height) + var(--android-safe-bottom)); }
+  [data-platform='android'] .workspace-scroll.is-horizontal {
+    height: max(120px, calc(var(--workspace-height, 100dvh - 102px) - var(--android-nav-height) - var(--android-safe-bottom)));
+  }
+  [data-platform='android'] .toast { bottom: calc(12px + var(--android-nav-height) + var(--android-safe-bottom)); }
+  [data-platform='android'] .topbar {
+    height: calc(68px + var(--android-safe-top));
+    padding: var(--android-safe-top) max(16px, var(--android-safe-right)) 0 max(16px, var(--android-safe-left));
+    background: var(--bg);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  [data-platform='android'] .management-topbar .breadcrumb h1 {
+    font-size: var(--ui-title-size);
+    font-weight: var(--ui-title-weight);
+    line-height: var(--ui-title-line-height);
+  }
+  [data-platform='android'] .sidebar,
+  [data-platform='android'] .sidebar-collapsed .sidebar {
+    inset: auto 0 0;
+    width: 100%;
+    max-height: min(80dvh, calc(100dvh - var(--android-safe-top) - 12px));
+    padding: 12px max(16px, var(--android-safe-right)) calc(12px + var(--android-safe-bottom)) max(16px, var(--android-safe-left));
+    background: var(--panel);
+    border: 0;
+    border-radius: 26px 26px 0 0;
+    transform: translateY(102%);
+  }
+  [data-platform='android'] .sidebar.is-open { transform: translateY(0); }
+  [data-platform='android'] .sidebar > nav { overflow-y: auto; overscroll-behavior: contain; }
+  [data-platform='android'] .sidebar .brand-row { margin-bottom: 10px; }
+  [data-platform='android'] .sidebar .brand { padding-inline-start: 8px; }
+  [data-platform='android'] .sidebar .brand-mark { display: none; }
+  [data-platform='android'] .sidebar .brand strong { font-size: var(--type-title2); }
+  [data-platform='android'] .sidebar-footer { margin-top: 12px; padding-bottom: 0; }
+  [data-platform='android'] .sidebar-shade { backdrop-filter: none; -webkit-backdrop-filter: none; }
+  [data-platform='android'] .modal { max-height: calc(100dvh - var(--android-safe-top) - var(--android-safe-bottom) - 16px); }
+}

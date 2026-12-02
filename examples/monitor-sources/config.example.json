@@ -1,0 +1,19 @@
+{
+  "domain": {
+    "name": "example.com",
+    "expires_at": "2030-01-01T00:00:00+00:00"
+  },
+  "cloudflare": {
+    "metrics_url": "http://127.0.0.1:8085/metrics",
+    "account": "example-account",
+    "budget_bytes": 10737418240
+  },
+  "rice-cooker": {
+    "ip": "192.0.2.10"
+  },
+  "nas": {
+    "gatus_status_url": "http://127.0.0.1:8086/api/v1/endpoints/statuses",
+    "group": "internal",
+    "name": "nas"
+  }
+}

@@ -25,6 +25,7 @@ export type Runtime =
   | { type: 'quota' }
   | { type: 'codex_usage' }
   | { type: 'provider_quota' }
+  | { type: 'mi_home' }
   | { type: 'static'; entry: string }
   | { type: 'http'; url: string; refresh_interval?: number };
 export type GridSpan = { columns: number; rows: number };
@@ -116,7 +117,8 @@ export function restoreCards(current: Workspace, before: Workspace, ids: readonl
   return pruneCardGroups(next);
 }
 export function refreshInterval(component: Component, instance: Instance): number {
-  return instance.refreshInterval ?? (component.manifest.runtime.type === 'codex_usage' ? 300 : component.manifest.runtime.type === 'http' ? component.manifest.runtime.refresh_interval ?? 15 : 15);
+  const runtime = component.manifest.runtime;
+  return instance.refreshInterval ?? (runtime.type === 'codex_usage' ? 300 : runtime.type === 'mi_home' ? 30 : runtime.type === 'http' ? runtime.refresh_interval ?? 15 : 15);
 }
 export function cardBundle(workspace: Workspace, card: Card): Workspace {
   return cardsBundle(workspace, [card.id]);

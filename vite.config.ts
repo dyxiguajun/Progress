@@ -11,4 +11,4 @@ export default defineConfig({ plugins: [react(), { name: 'progress-codex-local',
   server.middlewares.use((req, res, next) => { void bridge.handler(req, res, next); });
   server.httpServer?.on('close', bridge.close);
 } }], server: { port: 5173, strictPort: true },
-  build: { rollupOptions: { output: { manualChunks: { 'data-tools': ['jszip', 'ajv'] } } } } });
+  build: { rollupOptions: { output: { manualChunks: { 'react-runtime': ['react', 'react-dom/client'], 'data-tools': ['jszip', 'ajv'] } } } } });

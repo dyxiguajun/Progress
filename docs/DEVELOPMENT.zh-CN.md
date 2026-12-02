@@ -107,3 +107,7 @@ node scripts/demo-source.mjs
 `main` 关联 Cloudflare Pages，推送会触发发布；Web 构建命令为 `pnpm build`，输出目录为 `dist`。换部署域名时还需明确调整插件允许的 origin。静态部署不包含本机 Agent。
 
 公开源码含 Capacitor 依赖和平台存储分支，但不含 Android 项目与本地设备构建脚本；`android:*` 命令需要这些本地文件。真 Android / iPhone、真实账户和 Chrome 安装后关页 alarm 验收需单独完成，模拟视口、mock API 与构建成功各有自己的验证范围。
+
+## Android 原生预览
+
+[原生 Android 工程](../native-android/README.md) 独立构建，与 Web 共用工作区格式和备份 API。预览包采用独立应用 ID，可与 Capacitor 客户端并行验证。

@@ -3,7 +3,8 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { demoWorkspace } from '../src/core/components';
 import { type Metric } from '../src/core/model';
-import { formatQuantity, metricLabel, percentageText } from '../src/core/presentation';
+import { formatCountdown, formatQuantity, metricLabel, percentageText } from '../src/core/presentation';
+import { contentFields } from '../src/core/display';
 import { sourceState } from '../src/core/sourceState';
 import { searchCards } from '../src/core/search';
 import { assertWorkspace } from '../src/core/validation';
@@ -14,6 +15,17 @@ import { ProgressCard } from '../src/ui/ProgressCard';
 const now = Date.parse('2026-10-07T12:00:00Z');
 const metric: Metric = { id: 'transfer', name: '传输', kind: 'range', value: 2915, max: 15979, unit: 'files', meaning: 'completed', status: 'running', observed_at: '2026-10-01T12:00:00Z', stale_after: 30 };
 describe('metric semantics and content presentation', () => {
+  it('renders a short countdown as minutes and seconds in both card renderers', () => {
+    const end = new Date(now + 95_000).toISOString();
+    const countdown: Metric = { id: 'main', name: '烹饪', kind: 'time_range', end };
+    const html = renderToStaticMarkup(createElement(MetricView, { metric: countdown, renderer: 'number', color: '#197b65', now }));
+    expect(html).toContain('1:35');
+    expect(html).toContain('分:秒');
+    const card = { ...demoWorkspace().cards[0], metricId: 'main', renderer: 'number' as const };
+    expect(contentFields(card, { metrics: [countdown] }, now).find(field => field.id === 'value')?.items[0].text).toBe('1:35');
+    expect(formatCountdown(new Date(now + 37 * 86400000).toISOString(), now).value).toBe('37');
+    expect(formatCountdown(end, now + 95_000).value).toBe('已到达');
+  });
   it('separates completed quantity from lifecycle even at the numerical bound', () => {
     expect(metricLabel(metric)).toBe('进行中');
     expect(metricLabel({ ...metric, status: undefined })).toBe('完成量');

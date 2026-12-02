@@ -45,13 +45,15 @@ export class CodexAgent {
     if (this.child) return;
     this.starting = (async () => {
       const binary = await findCodex();
-      const child = spawn(binary, ['app-server', '--stdio'], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, shell: process.platform === 'win32' && binary.endsWith('.cmd') });
+      const env = { ...process.env };
+      if (env.PROGRESS_CODEX === '1') { delete env.PROGRESS_TOKEN; delete env.PROGRESS_TOKEN_FILE; }
+      const child = spawn(binary, ['app-server', '--stdio'], { env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, shell: process.platform === 'win32' && binary.endsWith('.cmd') });
       this.child = child;
       // Never pipe raw stderr/RPC/account responses to logs or the renderer.
       child.stderr.on('data', () => {});
       const fail = () => {
         if (this.child !== child) return;
-        this.child = undefined;
+        this.child = undefined; this.loginId = undefined;
         for (const p of this.pending.values()) { clearTimeout(p.timer); p.reject(new AgentError('unavailable', 'Codex 连接已中断。请重新连接。')); }
         this.pending.clear(); this.emit('connection');
       };
@@ -67,7 +69,10 @@ export class CodexAgent {
             p.reject(new AgentError(code, code === 'auth' ? '登录已失效，请重新登录 ChatGPT。' : code === 'incompatible' ? '当前 Codex 版本不支持读取配额，请更新 Codex。' : '无法读取 Codex 配额，请重试。'));
           } else p.resolve(message.result);
         } else if (['account/rateLimits/updated', 'account/updated', 'account/login/completed'].includes(message.method)) {
-          if (message.method === 'account/login/completed') this.loginId = undefined;
+          if (message.method === 'account/login/completed' && message.params?.loginId === this.loginId) {
+            this.loginId = undefined;
+            this.emit('login-completed');
+          }
           this.emit(message.method === 'account/rateLimits/updated' ? 'usage' : 'account');
         } else if (message.id !== undefined && message.method) {
           child.stdin.write(JSON.stringify({ id: message.id, error: { code: -32601, message: 'Unsupported by Progress Usage' } }) + '\n');
@@ -113,17 +118,23 @@ export class CodexAgent {
     })();
     try { return await this.reading; } finally { this.reading = undefined; }
   }
-  async login() {
+  async login(device = false) {
     await this.start();
     if (this.loginId) await this.call('account/login/cancel', { loginId: this.loginId });
-    const result = await this.call('account/login/start', { type: 'chatgpt' });
+    const result = await this.call('account/login/start', { type: device ? 'chatgptDeviceCode' : 'chatgpt' });
+    if (device) {
+      if (result?.type !== 'chatgptDeviceCode' || result.verificationUrl !== 'https://auth.openai.com/codex/device' || !/^[A-Z0-9-]{4,20}$/i.test(result.userCode ?? '') || typeof result.loginId !== 'string') throw new AgentError('incompatible', 'Codex 未返回受支持的设备授权信息。');
+      this.loginId = result.loginId;
+      return { authUrl: result.verificationUrl, userCode: result.userCode };
+    }
     const url = new URL(result.authUrl);
     if (result.type !== 'chatgpt' || url.protocol !== 'https:' || !['auth.openai.com', 'chatgpt.com', 'auth.chatgpt.com'].includes(url.hostname)) throw new AgentError('incompatible', 'Codex 未返回受支持的登录地址。请更新 Codex。');
     this.loginId = result.loginId;
     return { authUrl: url.href };
   }
+  async logout() { await this.start(); await this.cancelLogin(); await this.call('account/logout'); }
   async cancelLogin() { if (this.loginId) { const id = this.loginId; this.loginId = undefined; await this.call('account/login/cancel', { loginId: id }); } }
-  stop() { const child = this.child; this.child = undefined; child?.kill(); for (const p of this.pending.values()) { clearTimeout(p.timer); p.reject(new AgentError('unavailable', 'Codex 连接已关闭。')); } this.pending.clear(); }
+  stop() { const child = this.child; this.child = undefined; this.loginId = undefined; child?.kill(); for (const p of this.pending.values()) { clearTimeout(p.timer); p.reject(new AgentError('unavailable', 'Codex 连接已关闭。')); } this.pending.clear(); }
 }
 export function createCodexMiddleware(agent = new CodexAgent()) {
   const handler = async (req, res, next) => {

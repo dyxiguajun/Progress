@@ -3,13 +3,18 @@ import {CardPreview} from './CardPreview';
 import { MotionContent } from './motion';
 import { sizeDescription } from '../core/presentation';
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, ArrowRight, Check, RefreshCw } from "lucide-react";
+import { Capacitor } from '@capacitor/core';
+import { Browser } from '@capacitor/browser';
+import { Clipboard } from '@capacitor/clipboard';
+import { AlertCircle, ArrowRight, Check, Copy, RefreshCw } from "lucide-react";
 import {
   adaptCodexUsage,
   codexRequest,
   CodexError,
   cacheCodexUsage,
   watchCodex,
+  hostedCodexAvailable,
+  setHostedCodexToken,
   type CodexStatus,
   type CodexUsage,
 } from "../core/codex";
@@ -68,7 +73,12 @@ export function CodexWizard({
   const [selectionDirty, setSelectionDirty] = useState(false);
   const [selected, setSelected] = useState<string[]>(card?.quotaGroups ?? []);
   const [loginUrl, setLoginUrl] = useState("");
+  const [linkFeedback, setLinkFeedback] = useState<"copied" | "manual" | "">("");
+  const [deviceCode, setDeviceCode] = useState("");
+  const [hosted, setHosted] = useState(false);
+  const [serverToken, setServerToken] = useState("");
   const localSelection = useRef(false);
+  const hostedConnection = useRef(false);
   const [mode, setMode] = useState<"backup" | "replace">("backup");
   const context = useRef({ workspace, instance });
   context.current = { workspace, instance };
@@ -105,9 +115,13 @@ export function CodexWizard({
           return;
         }
       }
+      const isHosted = await hostedCodexAvailable();
+      if (controller.signal.aborted) return;
+      hostedConnection.current = isHosted;
+      setHosted(isHosted);
       const nextStatus = await codexRequest<CodexStatus>(
-        reconnect ? "reconnect" : "status",
-        reconnect ? "POST" : "GET",
+        reconnect && !isHosted ? "reconnect" : "status",
+        reconnect && !isHosted ? "POST" : "GET",
         controller.signal,
       );
       if (controller.signal.aborted) return;
@@ -119,6 +133,8 @@ export function CodexWizard({
         if (controller.signal.aborted) return;
         setUsage(next);
         setLoginUrl("");
+        setDeviceCode("");
+        loginStarted.current = false;
         setSelected((previous) =>
           previous.length
             ? previous
@@ -128,7 +144,14 @@ export function CodexWizard({
                   : next.groups[0].id,
               ],
         );
-      } else setUsage(undefined);
+      } else {
+        setUsage(undefined);
+        if (isHosted && nextStatus.devicePending === false) {
+          setLoginUrl("");
+          setDeviceCode("");
+          loginStarted.current = false;
+        }
+      }
     } catch (e) {
       if (!controller.signal.aborted) {
         setError(
@@ -148,18 +171,57 @@ export function CodexWizard({
     return () => {
       stop();
       operation.current?.abort();
-      if (loginStarted.current)
+      if (loginStarted.current && !hostedConnection.current)
         void codexRequest("login/cancel", "POST").catch(() => {});
     };
   }, []);
+  useEffect(() => {
+    if (!deviceCode) return;
+    const timer = setInterval(() => { if (!document.hidden) void detect(); }, 4000);
+    return () => clearInterval(timer);
+  }, [deviceCode]);
+  async function cancelDeviceLogin() {
+    setLoading(true);
+    try {
+      await codexRequest("login/cancel", "POST");
+      loginStarted.current = false;
+      setLoginUrl("");
+      setDeviceCode("");
+      await detect();
+    } catch (e) {
+      setError(e instanceof CodexError ? e : new CodexError("connection", "无法取消授权，请重试。"));
+      setLoading(false);
+    }
+  }
+  async function disconnect() {
+    if (!window.confirm("断开服务器上的 Codex 账户？")) return;
+    setLoading(true);
+    try {
+      await codexRequest("logout", "POST");
+      await detect();
+    } catch (e) {
+      setError(e instanceof CodexError ? e : new CodexError("connection", "无法断开 Codex，请重试。"));
+      setLoading(false);
+    }
+  }
+  useEffect(() => { setLinkFeedback(""); }, [loginUrl]);
+  async function copyLoginLink() {
+    try {
+      await Clipboard.write({ string: loginUrl });
+      setLinkFeedback("copied");
+    } catch {
+      setLinkFeedback("manual");
+    }
+  }
   async function login() {
     setLoading(true);
     setError(undefined);
-    const popup = window.open("about:blank", "_blank");
+    const popup = hosted ? null : window.open("about:blank", "_blank");
     try {
-      const result = await codexRequest<{ authUrl: string }>("login", "POST");
+      const result = await codexRequest<{ authUrl: string; userCode?: string }>("login", "POST");
       loginStarted.current = true;
       setLoginUrl(result.authUrl);
+      setDeviceCode(result.userCode ?? "");
       if (popup) {
         popup.opener = null;
         popup.location.href = result.authUrl;
@@ -222,7 +284,7 @@ export function CodexWizard({
           providerId: "codex",
           method: "local",
           kind: "direct",
-          label: "本机 Codex",
+          label: hosted ? "服务器 Codex" : "本机 Codex",
           accountKey: usage.account.key,
           priority: 0,
         },
@@ -342,14 +404,30 @@ export function CodexWizard({
                   账户与此卡片不同。保存后此连接的卡片将使用当前账户。
                 </div>
               )}
+            {hosted && error?.code === "server-token" && (
+              <form onSubmit={event => {
+                event.preventDefault();
+                setHostedCodexToken(serverToken);
+                setServerToken("");
+              }}>
+                <label className="field">
+                  <span>服务器访问令牌</span>
+                  <input type="password" autoComplete="off" value={serverToken} onChange={event => setServerToken(event.target.value)}/>
+                </label>
+                <button className="button secondary" disabled={!serverToken.trim()}>连接服务器</button>
+              </form>
+            )}
             <div className="codex-connection-actions">
-              {needsLogin && (
+              {hosted && status?.state === "ready" && (
+                <button className="button secondary" disabled={loading} onClick={() => void disconnect()}>断开 Codex</button>
+              )}
+              {needsLogin && !loginUrl && (
                 <button
                   className="button primary"
                   disabled={loading}
                   onClick={() => void login()}
                 >
-                  登录 ChatGPT
+                  {status?.devicePending ? "继续授权" : "登录 ChatGPT"}
                 </button>
               )}
               {error?.code === "not-installed" && (
@@ -381,17 +459,31 @@ export function CodexWizard({
                   添加或重新连接本机 Codex
                 </button>
               )}
-              {loginUrl && (
-                <a
-                  className="text-button"
-                  href={loginUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  打开登录页面
-                </a>
-              )}
+              {deviceCode && <button className="button secondary" disabled={loading} onClick={() => void cancelDeviceLogin()}>取消授权</button>}
             </div>
+            {loginUrl && (
+              <div className="codex-login-links">
+                <a className="button secondary" href={loginUrl} target="_blank" rel="noreferrer" onClick={event => {
+                  if (!Capacitor.isNativePlatform()) return;
+                  event.preventDefault();
+                  void Browser.open({ url: loginUrl }).catch(() => setLinkFeedback("manual"));
+                }}>打开登录页面</a>
+                <button type="button" className="text-button" onClick={() => void copyLoginLink()}>
+                  <Copy size={16} aria-hidden="true"/>无法打开？复制登录链接
+                </button>
+              </div>
+            )}
+            {loginUrl && linkFeedback && (
+              <div className="codex-login-feedback" role="status">
+                {linkFeedback === "copied" ? "登录链接已复制。" : (
+                  <label className="field">
+                    <span>请手动复制登录链接。</span>
+                    <input readOnly value={loginUrl} onFocus={event => event.currentTarget.select()}/>
+                  </label>
+                )}
+              </div>
+            )}
+            {deviceCode && <p className="form-hint">在 OpenAI 页面输入设备码 <strong>{deviceCode}</strong>。</p>}
             {loginUrl && (
               <p className="form-hint">
                 在浏览器完成登录后，返回此页。若未自动更新，请重新检测。

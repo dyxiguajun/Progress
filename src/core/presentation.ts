@@ -1,6 +1,17 @@
 import type { Metric, GridSpan } from './model';
 
 export const numberText = (value: number, digits = 2, locale = 'zh-CN') => new Intl.NumberFormat(locale, { maximumFractionDigits: digits }).format(value);
+export function formatCountdown(end: string, now: number) {
+  const remaining = Date.parse(end) - now;
+  if (remaining <= 0) return { value: '已到达', unit: '', clock: false };
+  if (remaining >= 86400000) return { value: String(Math.ceil(remaining / 86400000)), unit: '天', clock: false };
+  const seconds = Math.ceil(remaining / 1000);
+  if (seconds < 60) return { value: String(seconds), unit: '秒', clock: false };
+  const hours = Math.floor(seconds / 3600);
+  const high = hours || Math.floor(seconds / 60);
+  const low = hours ? Math.floor(seconds / 60) % 60 : seconds % 60;
+  return { value: `${high}:${String(low).padStart(2, '0')}`, unit: hours ? '时:分' : '分:秒', clock: true };
+}
 export const taskLabels: Record<string, string> = { running: '进行中', completed: '已完成', failed: '失败', stopped: '已停止', interrupted: '已中断', cancelled: '已取消', paused: '已暂停', unknown: '状态未知', connecting: '正在连接', stale: '等待最新数据' };
 export const terminalTask = (metric?: Metric) => !!metric?.status && ['completed', 'failed', 'stopped', 'interrupted', 'cancelled'].includes(metric.status);
 export function metricLabel(metric: Metric) {

@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { visibleSurface, type SurfaceRect } from '../core/motionGeometry';
-import { applyContinuousGeometry } from './geometry';
+import { applyContinuousGeometry, continuousPath } from './geometry';
 import { motionTokens, useReducedMotion } from './motion';
 
 type Phase='opening'|'open'|'closing';
@@ -10,6 +10,25 @@ type Kind='card'|'search'|'add';
 const rectOf=(element:HTMLElement):SurfaceRect=>{const r=element.getBoundingClientRect();return {left:r.left,top:r.top,width:r.width,height:r.height};};
 const frameOf=(r:SurfaceRect)=>({left:`${r.left}px`,top:`${r.top}px`,width:`${r.width}px`,height:`${r.height}px`});
 const valid=(element:HTMLElement|null)=>!!element?.isConnected&&visibleSurface(rectOf(element),{width:innerWidth,height:innerHeight});
+const liveElement = (selector: string) => Array.from(document.querySelectorAll<HTMLElement>(selector))
+  .find(node => !node.closest('[data-view-snapshot], .motion-outgoing, .shared-elements')) ?? null;
+
+function surfaceCorners(rect: SurfaceRect, radius: number, shape: string, clipPath?: string) {
+  return {
+    borderRadius: `${radius}px`,
+    ...(CSS.supports('corner-shape', 'squircle')
+      ? { cornerShape: shape }
+      : { clipPath: clipPath?.startsWith('path(') ? clipPath : `path("${continuousPath(rect.width, rect.height, radius, shape === 'round' ? 'round' : 'squircle')}")` }),
+  };
+}
+function materialPaint(element: HTMLElement, rect: SurfaceRect) {
+  const style = getComputedStyle(element);
+  return {
+    ...surfaceCorners(rect, parseFloat(style.borderRadius), style.getPropertyValue('corner-shape') || 'squircle', style.clipPath),
+    backgroundColor: style.backgroundColor,
+    borderColor: style.borderColor,
+  };
+}
 
 // Shared shell and high-value elements; the source keeps receiving live data.
 // Nothing depends on View Transitions support or on a provider transport.
@@ -24,9 +43,14 @@ export function OperationLayer({open,source,kind='card',mode,children,onClosed}:
   const openRef=useRef(open);openRef.current=open;const closed=useRef(onClosed);closed.current=onClosed;
   const previousRect=useRef<SurfaceRect|null>(null),previousMode=useRef(mode);
   const localClosing=useRef(false);
-  function clearMotion(commit=false) {
+  const sharedMotion = useRef(false);
+  const resizeMotion = useRef<Animation | null>(null);
+  const targetRadius = kind === 'add' ? 18 : 24;
+  function clearMotion() {
     clearTimeout(timer.current);generation.current++;
-    animations.current.forEach(a=>{if(commit)try{a.commitStyles();}catch{/* already finished */}a.cancel();});animations.current=[];
+    sharedMotion.current = false;
+    resizeMotion.current?.cancel(); resizeMotion.current = null;
+    animations.current.forEach(a=>a.cancel());animations.current=[];
     restores.current.splice(0).forEach(restore=>restore());overlay.current?.replaceChildren();
   }
   function releaseSource() {
@@ -36,35 +60,44 @@ export function OperationLayer({open,source,kind='card',mode,children,onClosed}:
   function finishClose() {
     releaseSource();setPresent(false);root.current?.close();
     const node=sourceNode.current;
-    const fallback=['.search-trigger','.breadcrumb button','.folder-main[aria-current="page"]','.page-content'].map(selector=>document.querySelector<HTMLElement>(selector)).find(n=>n&&!n.closest('[inert]')&&valid(n));
-    (valid(node)?node:valid(trigger.current)&&!trigger.current?.closest('[inert]')?trigger.current:fallback)?.focus({preventScroll:true});
+    const available = (element: HTMLElement | null) => valid(element) && !element?.closest('[inert], [data-view-snapshot]');
+    const fallback=['.search-trigger','.breadcrumb button','.folder-main[aria-current="page"]','.page-content'].map(liveElement).find(available);
+    (available(node)?node:available(trigger.current)?trigger.current:fallback)?.focus({preventScroll:true});
     closed.current?.();
   }
   function localClose() {
-    if(localClosing.current)return;localClosing.current=true;clearMotion(true);
-    const token=generation.current,node=shell.current!,backdrop=veil.current!,style=getComputedStyle(backdrop);
-    const from={opacity:style.opacity,backdropFilter:style.backdropFilter};
+    if(localClosing.current)return;
+    localClosing.current=true;
+    const node=shell.current!,backdrop=veil.current!,style=getComputedStyle(backdrop);
+    const from={opacity:style.opacity,backdropFilter:style.backdropFilter}, rect=rectOf(node);
+    const opacity=getComputedStyle(node).opacity;
+    const paint = materialPaint(material.current!, rect);
+    clearMotion();
+    const token=generation.current;
+    place(rect);
+    animate(material.current!, [paint, paint], 120);
     backdrop.style.opacity='0';backdrop.style.backdropFilter='blur(0px)';
-    animate(backdrop,[from,{opacity:0,backdropFilter:'blur(0px)'}],120);
-    animate(node,[{opacity:1,transform:'none'},{opacity:0,transform:'scale(.97)'}],120);
+    animate(backdrop,[reduced?{opacity:from.opacity}:from,{opacity:0,...(!reduced&&{backdropFilter:'blur(0px)'})}],120);
+    animate(node,reduced?[{opacity},{opacity:0}]:[{opacity,transform:'none'},{opacity:0,transform:'scale(.97)'}],120);
     timer.current=setTimeout(()=>{if(token!==generation.current)return;clearMotion();finishClose();},120);
   }
   function naturalRect():SurfaceRect {
     const node=material.current!, frame=shell.current!;
     const visual=window.visualViewport,viewWidth=Math.min(innerWidth,visual?.width??innerWidth),viewHeight=Math.min(innerHeight,visual?.height??innerHeight),viewLeft=visual?.offsetLeft??0,viewTop=visual?.offsetTop??0;
-    const wide=!!node.querySelector('.modal-content.wide'),width=Math.min(viewWidth-24,kind==='search'?680:kind==='add'?288:wide?860:660);
+    const wide = Array.from(node.querySelectorAll('.modal-content.wide')).some(child => !child.closest('.motion-outgoing'));
+    const width=Math.max(1,Math.min(viewWidth-24,kind==='search'?680:kind==='add'?288:wide?860:660));
     const priorTransform=frame.style.transform,priorHeight=node.style.height;
     frame.style.transform='none';frame.style.width=`${width}px`;frame.style.height='auto';node.style.height='auto';
     // Include fractional pixels and material borders. scrollHeight loses both,
     // which otherwise creates a two-pixel jump at every DOM handoff.
-    const height=Math.min(node.getBoundingClientRect().height,viewHeight-24);
+    const height=Math.max(1,Math.min(node.getBoundingClientRect().height,viewHeight-24));
     node.style.height=priorHeight;frame.style.transform=priorTransform;
-    const sourceBounds=document.querySelector<HTMLElement>(sourceSelector.current)?.getBoundingClientRect();
-    const left=kind==='add'&&sourceBounds?Math.max(12,Math.min(sourceBounds.right-width,innerWidth-width-12)):viewLeft+(viewWidth-width)/2;
-    const top=kind==='search'?viewTop+Math.min(96,Math.max(12,(viewHeight-height)/3)):kind==='add'&&sourceBounds?Math.max(12,Math.min(sourceBounds.top,innerHeight-height-12)):viewTop+Math.max(12,(viewHeight-height)/2);
+    const sourceBounds=liveElement(sourceSelector.current)?.getBoundingClientRect();
+    const left=kind==='add'&&sourceBounds?Math.max(viewLeft+12,Math.min(sourceBounds.right-width,viewLeft+viewWidth-width-12)):viewLeft+(viewWidth-width)/2;
+    const top=kind==='search'?viewTop+Math.min(96,Math.max(12,(viewHeight-height)/3)):kind==='add'&&sourceBounds?Math.max(viewTop+12,Math.min(sourceBounds.top,viewTop+viewHeight-height-12)):viewTop+Math.max(12,(viewHeight-height)/2);
     return {left,top,width,height};
   }
-  function place(rect:SurfaceRect){Object.assign(shell.current!.style,{left:`${rect.left}px`,top:`${rect.top}px`,width:`${rect.width}px`,height:`${rect.height}px`,opacity:'1',transform:'none'});applyContinuousGeometry(material.current!,kind==='add'?18:24);}
+  function place(rect:SurfaceRect){Object.assign(shell.current!.style,{...frameOf(rect),opacity:'1',transform:'none'});applyContinuousGeometry(material.current!,targetRadius);}
   function animate(node:HTMLElement,frames:Keyframe[],duration:number,delay=0){const a=node.animate(frames,{duration,delay,easing:motionTokens.easeOut,fill:'both'});animations.current.push(a);return a;}
   function localRect(bounds:SurfaceRect,frame:SurfaceRect):SurfaceRect {return {...bounds,left:bounds.left-frame.left-material.current!.clientLeft,top:bounds.top-frame.top-material.current!.clientTop};}
   function copyPaint(original:HTMLElement) {
@@ -126,69 +159,145 @@ export function OperationLayer({open,source,kind='card',mode,children,onClosed}:
       }
     }
   }
-  function transition(entering:boolean) {
-    localClosing.current=false;
-    clearMotion(true);const token=generation.current;const frame=shell.current!,content=material.current!,currentFrame=rectOf(frame);
-    setPhase(entering?'opening':'closing');
-    const sourceElement=document.querySelector<HTMLElement>(sourceSelector.current),destination=naturalRect();
-    const page=Array.from(content.querySelectorAll<HTMLElement>('.modal-content')).find(n=>!n.closest('.motion-outgoing'))??content;
-    const from=entering&&valid(sourceElement)?rectOf(sourceElement!):currentFrame;
-    place(destination);
-    const canShare=valid(sourceElement)&&!reduced;
-    const duration=reduced?120:entering?motionTokens.sharedOpen:motionTokens.sharedClose;
-    const delay=!entering&&kind==='search'&&!reduced?motionTokens.contentCover:0;
-    const targetRadius=kind==='add'?18:24,sourceRect=sourceElement?rectOf(sourceElement):destination;
-    const sourceRadius=Math.min(parseFloat(sourceElement?getComputedStyle(sourceElement).borderRadius:'22')||22,sourceRect.width/2,sourceRect.height/2);
-    animate(content,[{borderRadius:`${entering?sourceRadius:targetRadius}px`},{borderRadius:`${entering?targetRadius:sourceRadius}px`}],duration,delay);
-    const surfaceShadow=getComputedStyle(frame).filter;
-    const restingShadow=kind==='card'&&sourceElement?.closest('.grid-widget')?getComputedStyle(sourceElement.closest('.grid-widget')!).filter:'drop-shadow(0px 0px 0px #142c3200)';
-    animate(frame,[{filter:entering?restingShadow:surfaceShadow},{filter:entering?surfaceShadow:restingShadow}],duration,delay);
-    const backdrop=veil.current!,backdropStyle=getComputedStyle(backdrop);
-    const priorBlur=backdropStyle.backdropFilter,priorOpacity=backdropStyle.opacity;
-    const blur=getComputedStyle(document.documentElement).getPropertyValue('--modal-blur').trim()||'8px';
-    Object.assign(backdrop.style,{opacity:entering?'1':'0',backdropFilter:entering?`blur(${kind==='add'?'3px':blur})`:'blur(0px)'});
-    animate(backdrop,[{opacity:priorOpacity,backdropFilter:priorBlur},{opacity:entering?1:0,backdropFilter:entering?`blur(${kind==='add'?'3px':blur})`:'blur(0px)'}],duration,delay);
-    const sourceFill=sourceElement?.querySelector<HTMLElement>('.card-fill');
-    if(sourceFill&&canShare){const tint=sourceFill.cloneNode(true) as HTMLElement;tint.classList.add('continuous-surface');Object.assign(tint.style,{position:'absolute',inset:'0',width:'100%',height:'100%',pointerEvents:'none',zIndex:'2'});frame.append(tint);const observer=new ResizeObserver(()=>applyContinuousGeometry(tint,entering?24:22));observer.observe(tint);restores.current.push(()=>{observer.disconnect();tint.remove();});animate(tint,[{opacity:entering?1:0},{opacity:entering?0:1}],duration,delay);}
-    if(entering) {
-      if(sourceElement){sourceNode.current=sourceElement;sourceState.current={visibility:sourceElement.style.visibility,inert:sourceElement.inert};sourceElement.style.visibility='hidden';sourceElement.inert=true;}
-      if(canShare){shared(sourceElement!,content,duration,from,destination);sourceExtras(sourceElement!,true,duration,0,from,destination);animate(frame,[{...frameOf(from)},{...frameOf(destination)}],duration);animate(content,[{backgroundColor:getComputedStyle(sourceElement!).backgroundColor},{backgroundColor:getComputedStyle(content).backgroundColor}],duration);}
-      else animate(frame,[{opacity:0,transform:'scale(.985)'},{opacity:1,transform:'none'}],duration);
-      animate(page,[{opacity:0},{opacity:0,offset:.45},{opacity:1}],duration);
+  function transition(entering: boolean) {
+    localClosing.current = false;
+    const frame = shell.current!, content = material.current!, backdrop = veil.current!;
+    const currentFrame = rectOf(frame), interrupted = sharedMotion.current;
+    const frameStyle = getComputedStyle(frame), backdropStyle = getComputedStyle(backdrop);
+    const currentOpacity = frameStyle.opacity, currentShadow = frameStyle.filter;
+    const currentPaint = materialPaint(content, currentFrame);
+    const currentBackdrop = { opacity: backdropStyle.opacity, backdropFilter: backdropStyle.backdropFilter };
+    const page = Array.from(content.querySelectorAll<HTMLElement>('.modal-content')).find(n => !n.closest('.motion-outgoing')) ?? content;
+    const pageOpacity = getComputedStyle(page).opacity;
+    clearMotion();
+    const token = generation.current;
+    sharedMotion.current = true;
+    setPhase(entering ? 'opening' : 'closing');
 
-    } else {
-      const to=canShare?rectOf(sourceElement!):from;
-      if(canShare){shared(content,sourceElement!,duration,from,to,delay);sourceExtras(sourceElement!,false,duration,delay,from,to);animate(frame,[{...frameOf(from),opacity:1},{...frameOf(to),opacity:1}],duration,delay);animate(content,[{backgroundColor:getComputedStyle(content).backgroundColor},{backgroundColor:getComputedStyle(sourceElement!).backgroundColor}],duration,delay);}
-      else animate(frame,[{opacity:1,transform:'none'},{opacity:0,transform:'scale(.97)'}],duration,delay);
-      animate(page,[{opacity:getComputedStyle(page).opacity},{opacity:0,offset:.45},{opacity:0}],duration,delay);
+    const sourceElement = liveElement(sourceSelector.current);
+    const canShare = !reduced && !!sourceElement && valid(sourceElement);
+    const destination = naturalRect();
+    const sourceRect = canShare ? rectOf(sourceElement) : currentFrame;
+    const from = entering && !interrupted ? sourceRect : currentFrame;
+    const to = entering ? destination : sourceRect;
+    const duration = reduced ? 120 : entering ? motionTokens.sharedOpen : motionTokens.sharedClose;
+    const delay = !entering && kind === 'search' && !reduced && !interrupted ? motionTokens.contentCover : 0;
+    place(entering ? destination : currentFrame);
+
+    const blur = getComputedStyle(document.documentElement).getPropertyValue('--modal-blur').trim() || '8px';
+    const backdropTarget = { opacity: entering ? 1 : 0, backdropFilter: entering ? `blur(${kind === 'add' ? '3px' : blur})` : 'blur(0px)' };
+    Object.assign(backdrop.style, { ...backdropTarget, opacity: String(backdropTarget.opacity) });
+    animate(backdrop, reduced
+      ? [{ opacity: currentBackdrop.opacity }, { opacity: backdropTarget.opacity }]
+      : [currentBackdrop, backdropTarget], duration, delay);
+
+    if (entering && sourceElement) {
+      sourceNode.current = sourceElement;
+      sourceState.current = { visibility: sourceElement.style.visibility, inert: sourceElement.inert };
+      sourceElement.style.visibility = 'hidden';
+      sourceElement.inert = true;
     }
-    timer.current=setTimeout(()=>{
-      if(token!==generation.current)return;
+
+    if (canShare) {
+      const sourceStyle = getComputedStyle(sourceElement), destinationStyle = getComputedStyle(content);
+      const sourceRadius = Math.min(parseFloat(sourceStyle.borderRadius), sourceRect.width / 2, sourceRect.height / 2);
+      const sourceCorners = surfaceCorners(sourceRect, sourceRadius, sourceStyle.getPropertyValue('corner-shape')
+        || (sourceStyle.clipPath.startsWith('path(') ? 'squircle' : 'round'), sourceStyle.clipPath);
+      const destinationCorners = surfaceCorners(destination, targetRadius, 'squircle');
+      const sourcePaint = { ...sourceCorners, backgroundColor: sourceStyle.backgroundColor, borderColor: parseFloat(sourceStyle.borderTopWidth) ? sourceStyle.borderColor : 'transparent' };
+      const destinationPaint = { ...destinationCorners, backgroundColor: destinationStyle.backgroundColor, borderColor: destinationStyle.borderColor };
+      animate(content, [entering && !interrupted ? sourcePaint : currentPaint, entering ? destinationPaint : sourcePaint], duration, delay);
+
+      const restingShadow = sourceElement.closest('.grid-widget');
+      const sourceShadow = kind === 'card' && restingShadow ? getComputedStyle(restingShadow).filter : 'drop-shadow(0px 0px 0px #142c3200)';
+      const destinationShadow = getComputedStyle(frame).filter;
+      animate(frame, [{ ...frameOf(from), filter: entering && !interrupted ? sourceShadow : currentShadow },
+        { ...frameOf(to), filter: entering ? destinationShadow : sourceShadow }], duration, delay);
+
+      if (!interrupted) {
+        shared(entering ? sourceElement : content, entering ? content : sourceElement, duration, from, to, delay);
+        sourceExtras(sourceElement, entering, duration, delay, from, to);
+        const sourceFill = sourceElement.querySelector<HTMLElement>('.card-fill');
+        if (sourceFill) {
+          const tint = sourceFill.cloneNode(true) as HTMLElement;
+          tint.setAttribute('aria-hidden', 'true');
+          Object.assign(tint.style, { position: 'absolute', inset: '0', pointerEvents: 'none', zIndex: '2' });
+          content.append(tint);
+          restores.current.push(() => tint.remove());
+          animate(tint, [{ opacity: entering ? 1 : 0 }, { opacity: entering ? 0 : 1 }], duration, delay);
+        }
+      }
+    } else {
+      const startOpacity = entering && !interrupted ? 0 : Number(currentOpacity);
+      const fade = [{ opacity: startOpacity }, { opacity: entering ? 1 : 0 }];
+      animate(frame, reduced ? fade : [
+        { ...fade[0], transform: entering ? 'scale(.985)' : 'none' },
+        { ...fade[1], transform: entering ? 'none' : 'scale(.97)' },
+      ], duration);
+    }
+
+    if (!reduced) animate(page, entering
+      ? [{ opacity: interrupted ? pageOpacity : 0 }, { opacity: 1 }]
+      : [{ opacity: pageOpacity }, { opacity: 0, offset: .45 }, { opacity: 0 }], duration, delay);
+
+    timer.current = setTimeout(() => {
+      if (token !== generation.current) return;
       clearMotion();
-      if(entering){place(destination);previousRect.current=destination;setPhase('open');}
-      else finishClose();
-    },duration+delay);
+      if (entering) {
+        place(destination);
+        previousRect.current = destination;
+        setPhase('open');
+      } else finishClose();
+    }, duration + delay);
+  }
+  function relayout(before: SurfaceRect, after: SurfaceRect) {
+    place(after);
+    previousRect.current = after;
+    if (reduced) return;
+    resizeMotion.current?.cancel();
+    const animation = shell.current!.animate([frameOf(before), frameOf(after)], {
+      duration: motionTokens.surfaceResize, easing: motionTokens.easeOut,
+    });
+    resizeMotion.current = animation;
+    animation.finished.then(() => {
+      if (resizeMotion.current === animation) resizeMotion.current = null;
+    }).catch(() => {});
   }
   useLayoutEffect(()=>{if(open){setPresent(true);if(present&&root.current?.open&&phase==='closing'){releaseSource();transition(true);}}else if(present&&root.current?.open)transition(false);},[open]);
   useLayoutEffect(()=>{
     if(!present||!open||root.current?.open)return;
     previousMode.current=mode;trigger.current=document.activeElement as HTMLElement;root.current!.showModal();place(naturalRect());transition(true);
   },[present,open]);
-  useLayoutEffect(()=>{const node=material.current;if(!present||!node)return;const observer=new ResizeObserver(()=>applyContinuousGeometry(node,parseFloat(getComputedStyle(node).borderRadius)||24));observer.observe(node);return()=>observer.disconnect();},[present]);
+  useLayoutEffect(() => {
+    const node = material.current;
+    if (!present || !node || CSS.supports('corner-shape', 'squircle')) return;
+    const observer = new ResizeObserver(() => applyContinuousGeometry(node, targetRadius));
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [present, targetRadius]);
   useLayoutEffect(()=>{if(present&&phase==='open')focusSurface();},[present,phase]);
   useLayoutEffect(()=>{
     if(!present||!open||!root.current?.open||previousMode.current===mode)return;
-    previousMode.current=mode;clearMotion(true);setPhase('open');
-    const before=previousRect.current??rectOf(shell.current!),after=naturalRect();place(after);
-    if(!reduced)animate(shell.current!,[frameOf(before),frameOf(after)],motionTokens.surfaceResize);
-    previousRect.current=after;focusSurface();
+    previousMode.current=mode;
+    const before=rectOf(shell.current!);
+    clearMotion();setPhase('open');
+    relayout(before,naturalRect());focusSurface();
   },[mode]);
   useEffect(()=>{
     if(!present)return;
     let scheduled=0;
-    const resize=()=>{cancelAnimationFrame(scheduled);scheduled=requestAnimationFrame(()=>{if(!openRef.current){transition(false);return;}const before=rectOf(shell.current!);clearMotion(true);const after=naturalRect();place(after);if(!reduced)animate(shell.current!,[frameOf(before),frameOf(after)],motionTokens.surfaceResize);previousRect.current=after;setPhase('open');});};
+    const resize=()=>{cancelAnimationFrame(scheduled);scheduled=requestAnimationFrame(()=>{
+      if(!openRef.current){localClose();return;}
+      const before=rectOf(shell.current!);
+      clearMotion();relayout(before,naturalRect());setPhase('open');
+    });};
     window.addEventListener('resize',resize);window.visualViewport?.addEventListener('resize',resize);
-    const observer=new ResizeObserver(()=>{if(phase!=='open'||!openRef.current)return;const before=previousRect.current,after=naturalRect();place(after);if(before&&(Math.abs(before.height-after.height)>1||Math.abs(before.width-after.width)>1)&&!reduced)animate(shell.current!,[frameOf(before),frameOf(after)],motionTokens.surfaceResize);previousRect.current=after;});
+    const observer = new ResizeObserver(() => {
+      if (phase !== 'open' || !openRef.current || resizeMotion.current?.playState === 'running') return;
+      const before = previousRect.current, after = naturalRect();
+      if (before && (Math.abs(before.height - after.height) > 1 || Math.abs(before.width - after.width) > 1)) relayout(before, after);
+      else place(after);
+    });
     const content=Array.from(material.current?.querySelectorAll('.modal-content')??[]).find(node=>!node.closest('.motion-outgoing'));
     if(content){observer.observe(content);content.querySelectorAll('.editor-body .motion-active,.details-body>details').forEach(node=>observer.observe(node));}
     const sourceElement=sourceNode.current,initial=sourceElement?rectOf(sourceElement):null;

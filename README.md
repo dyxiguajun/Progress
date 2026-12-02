@@ -36,3 +36,7 @@ pnpm dev
 Open the address printed by Vite. Run `pnpm test` for the test suite or `pnpm build` to create `dist/`. See the [developer guide](docs/DEVELOPMENT.md) for local agents, extension builds, and host configuration.
 
 This checkout is the early-development Web edition. It can be used on mobile in a browser. Original code is under [MIT](LICENSE). See the [third-party notices](THIRD_PARTY_NOTICES.md) for dependencies.
+
+## Self-hosting
+
+Deploy the Web client and API together on a NAS or Linux server with Docker Compose, or run the API on its own. See the [self-hosting and API guide](docs/SELF_HOSTING.md).

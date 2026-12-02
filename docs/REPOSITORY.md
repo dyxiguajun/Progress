@@ -1,15 +1,17 @@
 # Repository contents
 
-GitHub contains the files needed to build, test and understand the Web app, local desktop agent and optional Chrome extension.
+GitHub contains the files needed to build, test and understand the Web app, self-hosted server, local desktop agent, native Android preview and optional Chrome extension.
 
 | Include in Git | Keep local and ignored |
 | --- | --- |
 | `src/`, `public/`, `index.html` | `node_modules/`, `dist/`, `coverage/`, TypeScript build cache |
 | `extension/`, reproducible build and agent scripts | Generated extension files / ZIPs, APKs and screenshots in `artifacts/` |
+| `native-android/` source, Gradle wrapper and Android tests | Native build output and local SDK settings |
+| `server/`, `Dockerfile`, `.dockerignore` and `compose.yaml` | `server-dist/` and `.progress-server/` |
 | `tests/` and synthetic fixtures | Real accounts, private endpoints, workspaces and captured traffic |
 | `examples/`, `spec/`, public `docs/` | Historical requests, handoffs and acceptance evidence in `docs/local/` |
 | Package manifest, pnpm lockfile and build configuration | `.tools/`, `.progress-agent/`, environment files, keys and logs |
-| README files, contribution guide, license and notices | Local `AGENTS.md`, `BUILD_STATUS.md`, Android project and device build scripts |
+| README files, contribution guide, license and notices | Local `AGENTS.md`, `BUILD_STATUS.md`, generated Capacitor Android project and device build scripts |
 
 The two `.progressmod` files under `tests/fixtures/` are intentional regression inputs. Exported `.progress` and `.progresspack` user workspaces remain ignored. Build outputs are reproducible and do not belong in source commits; any future binary release needs its own version and validation record.
 
