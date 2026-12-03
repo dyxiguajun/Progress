@@ -11,7 +11,7 @@ import { isCardBodyActivationTarget } from './activation';
 import { useContinuousSurface } from './geometry';
 import {ConfiguredContent} from './ConfiguredContent';
 import {useCardContentGuard} from './useCardContentGuard';
-import {metricLabel,percentageText} from '../core/presentation';
+import {formatCountdown,metricLabel,percentageText} from '../core/presentation';
 
 export function ProgressCard({ card, instance, component, snapshot, now, online, density = 'wide', editing = false, supported = true, onEdit, onDetails, onRetry, onLayout }: {
   card: Card; instance: Instance; component: Component; snapshot?: Snapshot; now: number; online: boolean;
@@ -28,7 +28,9 @@ export function ProgressCard({ card, instance, component, snapshot, now, online,
   const timestamp = metric?.observed_at ? Date.parse(metric.observed_at) : snapshot?.lastSuccess;
   const custom=card.displayPreferences?.fields,showIcon=custom?custom.includes('icon'):true,showTitle=custom?custom.includes('title'):card.display?.title!==false;
   const ratio=metric?proportion(metric,now):null;
-  const description=metric?`${metricLabel(metric)} ${ratio===null?metric.value??'暂无数据':percentageText(ratio)+'%'}`:snapshot?.quota?.groups.flatMap(g=>g.windows.map(w=>`${w.label} ${w.remainingPercent===null?'暂不可用':percentageText(w.remainingPercent/100)+'% 剩余'}`)).join('，');
+  const countdown = metric?.kind === 'time_range' && !metric.start && metric.end ? formatCountdown(metric.end, now) : undefined;
+  const description = countdown ? [countdown.value, countdown.unit].filter(Boolean).join(' ')
+    : metric?`${metricLabel(metric)} ${ratio===null?metric.value??'暂无数据':percentageText(ratio)+'%'}`:snapshot?.quota?.groups.flatMap(g=>g.windows.map(w=>`${w.label} ${w.remainingPercent===null?'暂不可用':percentageText(w.remainingPercent/100)+'% 剩余'}`)).join('，');
   return <article ref={surface} data-operation-source={card.id} tabIndex={0} aria-label={`${title}，${editing ? '调整布局' : '查看详情'}`} aria-description={description} className={`progress-card continuous-surface ${codex ? 'codex-card' : ''} ${card.renderer==='fill'?'surface-progress':''} layout-${density} ${abnormal ? 'has-warning' : ''} ${!showTitle ? 'hide-card-title' : ''}`} style={{ '--accent': card.color } as React.CSSProperties}
     onClick={event => { if (isCardBodyActivationTarget(event.target)&&window.getSelection()?.isCollapsed!==false) { if (editing) onLayout?.(); else onDetails(); } }}
     onKeyDown={event => { if (event.target === event.currentTarget && ['Enter', ' '].includes(event.key)) { event.preventDefault(); if (editing) onLayout?.(); else onDetails(); } }}>

@@ -82,9 +82,8 @@ function encryptionKey() {
     return vaultEnsure("encryption-key", key);
   })());
 }
-export async function saveCredential(secret: string) {
-  const id = crypto.randomUUID(),
-    iv = crypto.getRandomValues(new Uint8Array(12));
+export async function saveCredential(secret: string, id: string = crypto.randomUUID()) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
   const cipher = await crypto.subtle.encrypt(
     { name: "AES-GCM", iv },
     await encryptionKey(),

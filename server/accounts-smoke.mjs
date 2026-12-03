@@ -124,11 +124,43 @@ test('hosted accounts secure sessions, administration and isolated workspaces', 
     assert.equal((await (await call(prefix + '/session', 'GET', asMember)).json()).user.id, memberJson.id);
     assert.equal((await call(prefix + '/users', 'GET', asMember)).status, 403);
     assert.equal((await call(workspacePath, 'GET', { ...asMember, account: adminId })).status, 403);
-    const workspace = { schema: 'progress/workspace/v1', name: 'Account smoke fixture', theme: 'system', components: [], instances: [], cards: [] };
+    const componentId = 'dev.progress.mi-home';
+    const connectionId = 'mi-home-test-connection';
+    const workspace = {
+      schema: 'progress/workspace/v1', name: 'Account smoke fixture', theme: 'system',
+      components: [{
+        manifest: {
+          schema: 'progress/module/v1', id: componentId, name: 'Test device',
+          version: '0.2.0', author: 'Progress', description: 'Fixture',
+          runtime: { type: 'mi_home' }, permissions: ['network'],
+          configuration: { schema: 'config.schema.json' }, renderer: 'number',
+        },
+        configSchema: { type: 'object', properties: { device: { type: 'string' } }, required: ['device'] },
+        category: 'services', icon: 'activity', builtin: true,
+      }],
+      connections: [{
+        id: connectionId, providerId: 'home-assistant', label: 'Test Home Assistant',
+        method: 'oauth', kind: 'direct', priority: 0,
+      }],
+      instances: [{
+        id: 'mi-home-test-device', componentId, name: 'Test device',
+        config: { device: 'fixture-device' }, connectionIds: [connectionId],
+        createdAt: '2026-11-29T18:00:00Z',
+      }],
+      cards: [{
+        id: 'mi-home-test-card', instanceId: 'mi-home-test-device',
+        metricId: 'main', renderer: 'number', color: '#427e76',
+      }],
+    };
     const write = await call(workspacePath, 'PUT', { ...asAdmin, body: workspace, headers: { 'If-Match': '"empty"' } });
     assert.equal(write.status, 204);
     assert.equal((await (await call(workspacePath, 'GET', asMember)).json()), null);
-    assert.equal((await (await call(workspacePath, 'GET', asAdmin)).json()).name, workspace.name);
+    const savedWorkspace = await (await call(workspacePath, 'GET', asAdmin)).json();
+    assert.equal(savedWorkspace.name, workspace.name);
+    assert.equal(savedWorkspace.components[0].manifest.runtime.type, 'mi_home');
+    assert.deepEqual(savedWorkspace.instances[0].connectionIds, [connectionId]);
+    assert.equal(savedWorkspace.cards[0].id, workspace.cards[0].id);
+    assert.equal(savedWorkspace.connections[0].reconnect, true);
     assert.equal((await call(workspacePath, 'PUT', { ...asMember, account: adminId, body: workspace, headers: { 'If-Match': '"empty"' } })).status, 403);
     assert.equal((await call(workspacePath, 'PUT', { ...asAdmin, body: workspace, headers: { 'If-Match': '"empty"' } })).status, 412);
     assert.equal((await call(prefix + '/users/' + adminId, 'PATCH', { ...asAdmin, body: { enabled: false } })).status, 403);

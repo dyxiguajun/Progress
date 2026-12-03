@@ -59,6 +59,9 @@ importers:
       altcha-lib:
         specifier: 2.10.0
         version: 2.10.0
+      home-assistant-js-websocket:
+        specifier: 9.9.0
+        version: 9.9.0
       jszip:
         specifier: ^3.10.1
         version: 3.10.2
@@ -1278,6 +1281,9 @@ packages:
 
   hash-wasm@4.13.0:
     resolution: {integrity: sha512-GrWl7wsV46fKIXQZB5ebskLZLAmKL6d9RS0fspCxDeQyjoNu1AfTJTMLPOJyfzaQm0ldFiwFN21/w+sE/kgEFQ==}
+
+  home-assistant-js-websocket@9.9.0:
+    resolution: {integrity: sha512-HCWHJcaLoB+nnXFb67PHOCJ5Uc0+7NwjpJbM4fqoVYfiI3Ea9HRPl5QRChGUuuN7wzfPfCBed6xtIVC+HxPANA==}
 
   immediate@3.0.6:
     resolution: {integrity: sha512-XXOFtyqDjNDAQxVfYxuF7g9Il/IbWmmlQg2MYKOH8ExIT1qg6xc4zyS3HaEEATgs1btfzxq15ciUiY7gjSXRGQ==}
@@ -2903,6 +2909,8 @@ snapshots:
   graceful-fs@4.2.11: {}
 
   hash-wasm@4.13.0: {}
+
+  home-assistant-js-websocket@9.9.0: {}
 
   immediate@3.0.6: {}
 

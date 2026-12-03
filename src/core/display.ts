@@ -1,5 +1,5 @@
 import {proportion,type Card,type Metric} from './model';
-import {formatQuantity,formatRange,metricLabel,percentageText} from './presentation';
+import {formatCountdown,formatQuantity,formatRange,metricLabel,percentageText} from './presentation';
 import type {Snapshot} from './sourceState';
 
 export type DisplayOption={id:string;label:string};
@@ -12,6 +12,7 @@ export function selectedDisplayFields(card:Card,metric?:Metric,quota=false){retu
 export function metricText(metric:Metric){if(typeof metric.value==='number'){const quantity=formatQuantity(metric.value,metric.unit);return `${quantity.value}${quantity.unit?' '+quantity.unit:''}`;}return metric.value??'—';}
 export function contentFields(card:Card,snapshot:Snapshot,now:number,density='large'):DisplayField[]{
   const metric=snapshot.metrics.find(m=>m.id===card.metricId),quota=snapshot.quota,selected=selectedDisplayFields(card,metric,!!quota),fields:DisplayField[]=[];
+  const countdown = metric?.kind === 'time_range' && !metric.start && metric.end ? formatCountdown(metric.end, now) : undefined;
   const valueInRing=!quota&&card.renderer==='ring'&&selected.includes('value')&&selected.includes('progress')&&(card.ringCenter==='value'||card.ringCenter!=='icon'&&density!=='compact');
   const push=(id:string,kind:DisplayField['kind'],items:DisplayField['items'])=>{if(items.length)fields.push({id,kind,items});};
   const windows=quota?.groups.filter(g=>!card.quotaGroups||card.quotaGroups.includes(g.id)).flatMap(g=>g.windows.map(w=>({label:quota.groups.length>1?`${g.name} · ${w.label}`:w.label,w})))??[];
@@ -19,12 +20,12 @@ export function contentFields(card:Card,snapshot:Snapshot,now:number,density='la
     if(id==='icon'||id==='title')continue;
     if(id==='value'){
       if(quota)push(id,'value',windows.map(({label,w})=>({label,text:w.remainingPercent===null?'暂不可用':`${percentageText(w.remainingPercent/100)}% 剩余`})));
-      else if(metric){const ratio=proportion(metric,now);const text=ratio!==null&&(card.renderer!=='number'||metric.kind==='time_range'&&!!metric.start)?`${percentageText(ratio)}%`:metric.kind==='time_range'?metric.end&&now>=Date.parse(metric.end)?'已到达':`${Math.ceil((Date.parse(metric.end!)-now)/86400000)} 天`:String(metricText(metric));push(id,valueInRing&&ratio!==null?'graphic':'value',[{text,...(valueInRing&&ratio!==null?{ratio,label:metric.name}:{})}]);}
+      else if(metric){const ratio=proportion(metric,now);const text=ratio!==null&&(card.renderer!=='number'||metric.kind==='time_range'&&!!metric.start)?`${percentageText(ratio)}%`:countdown?[countdown.value, countdown.clock ? '' : countdown.unit].filter(Boolean).join(' '):String(metricText(metric));push(id,valueInRing&&ratio!==null?'graphic':'value',[{text,...(valueInRing&&ratio!==null?{ratio,label:metric.name}:{})}]);}
     }else if(id==='progress'){
       if(card.renderer==='number'||card.renderer==='fill'||valueInRing)continue;
       if(quota)push(id,'graphic',windows.filter(({w})=>w.remainingPercent!==null).map(({label,w})=>({label,ratio:w.remainingPercent!/100})));
       else if(metric){const ratio=proportion(metric,now);if(ratio!==null)push(id,'graphic',[{label:metric.name,ratio}]);}
-    }else if(id==='status'&&metric)push(id,'text',[{text:metricLabel(metric)}]);
+    }else if(id==='status'&&metric)push(id,'text',[{text:countdown?.clock ? `还有（${countdown.unit}）` : metricLabel(metric)}]);
     else if(id==='details'&&metric){const text=metric.kind==='range'?formatRange(metric):metric.kind==='time_range'&&metric.end?new Date(metric.end).toLocaleString('zh-CN'):undefined;if(text)push(id,'text',[{text}]);}
     else if(id==='reset'){if(quota)push(id,'text',windows.filter(({w})=>w.resetsAt).map(({label,w})=>({label,text:`${new Date(w.resetsAt!*1000).toLocaleString('zh-CN',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})} 重置`})));else if(metric?.reset_at)push(id,'text',[{text:`${new Date(metric.reset_at).toLocaleString('zh-CN')} 重置`}]);}
     else if(id==='credits'&&quota)push(id,'text',quota.groups.filter(g=>g.credits&&(g.credits.unlimited||g.credits.balance!==null)).map(g=>({label:g.name,text:g.credits!.unlimited?'不限额':`${formatQuantity(g.credits!.balance!,'credits').value} credits`})));

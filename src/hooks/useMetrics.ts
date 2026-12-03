@@ -27,7 +27,7 @@ import { vaultGet, vaultUpdate, vaultDelete } from "../core/vault";
 import { type Snapshot } from "../core/sourceState";
 export type { Snapshot } from "../core/sourceState";
 
-export function useMetrics(workspace: Workspace) {
+export function useMetrics(workspace: Workspace, owner = 'local') {
   useEffect(()=>{void syncBackground(workspace).catch(()=>{/* Connection testing reports actionable errors. */});},[workspace.instances,workspace.components]);
   const [remote, setRemote] = useState<Record<string, Snapshot>>({});
   const signatures = useRef<Record<string, string>>({});
@@ -39,13 +39,14 @@ export function useMetrics(workspace: Workspace) {
       workspace.components.find(
         (c) => c.manifest.id === instance.componentId,
       ) &&
-      ["http", "codex_usage", "provider_quota"].includes(
+      ["http", "codex_usage", "provider_quota", "mi_home"].includes(
         workspace.components.find(
           (c) => c.manifest.id === instance.componentId,
         )!.manifest.runtime.type,
       ),
   );
   const sourceKey = JSON.stringify({
+    owner,
     sources: sources.map((instance) => ({
       instance,
       component: workspace.components.find(
@@ -57,8 +58,7 @@ export function useMetrics(workspace: Workspace) {
   const tick =
     sources.some(
       (i) =>
-        workspace.components.find((c) => c.manifest.id === i.componentId)
-          ?.manifest.runtime.type === "http",
+        ["http", "mi_home"].includes(workspace.components.find((c) => c.manifest.id === i.componentId)!.manifest.runtime.type),
     ) || workspace.components.some((c) => c.metrics?.some((m) => m.observed_at))
       ? 1000
       : sources.length ||
@@ -146,9 +146,10 @@ export function useMetrics(workspace: Workspace) {
         const codex = ["codex_usage", "provider_quota"].includes(
           component.manifest.runtime.type,
         );
+        const miHome = component.manifest.runtime.type === "mi_home";
         if (
           (id && instance.id !== id) ||
-          (!codex && (!instance.networkConsent || !navigator.onLine)) ||
+          (!codex && (!navigator.onLine || !miHome && !instance.networkConsent)) ||
           controllers.has(instance.id) ||
           (deadlines.get(instance.id) ?? 0) > Date.now()
         )
@@ -183,7 +184,7 @@ export function useMetrics(workspace: Workspace) {
                     lastSuccess: Date.parse(quota.observedAt),
                   };
                 })
-              : fetchMetrics(component, instance, controller.signal).then(
+              : (miHome ? import("../core/miHome").then(({ fetchMiHomeMetrics }) => fetchMiHomeMetrics(owner, instance, controller.signal)) : fetchMetrics(component, instance, controller.signal)).then(
                   (metrics) => ({ metrics, lastSuccess: Date.now() }),
                 );
         void request
@@ -264,8 +265,9 @@ export function useMetrics(workspace: Workspace) {
     }
     const refresh = (id?: string, manual = false) => {
       if (manual && !document.hidden) for (const instance of sources) {
-        const quota = ['codex_usage', 'provider_quota'].includes(workspace.components.find(c => c.manifest.id === instance.componentId)!.manifest.runtime.type);
-        if ((!id || instance.id === id) && (quota || instance.networkConsent && navigator.onLine)) manualRequests.add(instance.id);
+        const runtime = workspace.components.find(c => c.manifest.id === instance.componentId)!.manifest.runtime.type;
+        const quota = ['codex_usage', 'provider_quota'].includes(runtime);
+        if ((!id || instance.id === id) && (quota || (runtime === 'mi_home' || instance.networkConsent) && navigator.onLine)) manualRequests.add(instance.id);
       }
       if (id) {
         deadlines.delete(id);
@@ -301,8 +303,7 @@ export function useMetrics(workspace: Workspace) {
           () => update(),
           sources.some(
             (i) =>
-              workspace.components.find((c) => c.manifest.id === i.componentId)
-                ?.manifest.runtime.type === "http",
+              ["http", "mi_home"].includes(workspace.components.find((c) => c.manifest.id === i.componentId)!.manifest.runtime.type),
           )
             ? 1000
             : 30000,
@@ -322,10 +323,10 @@ export function useMetrics(workspace: Workspace) {
       setOnline(false);
       controllers.forEach((controller, id) => {
         if (
-          workspace.components.find(
+          ["http", "mi_home"].includes(workspace.components.find(
             (c) =>
               c.manifest.id === sources.find((i) => i.id === id)?.componentId,
-          )?.manifest.runtime.type === "http"
+          )?.manifest.runtime.type ?? "")
         )
           controller.abort();
       });
@@ -349,7 +350,7 @@ export function useMetrics(workspace: Workspace) {
     const component = workspace.components.find(
       (c) => c.manifest.id === instance.componentId,
     )!;
-    data[instance.id] = ["http", "codex_usage", "provider_quota"].includes(
+    data[instance.id] = ["http", "codex_usage", "provider_quota", "mi_home"].includes(
       component.manifest.runtime.type,
     )
       ? (remote[instance.id] ?? { metrics: [], loading: true })

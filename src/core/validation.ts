@@ -75,7 +75,8 @@ export function assertComponent(value: unknown): asserts value is Component {
   if (!object(value) || !object(value.manifest)) throw new Error('组件缺少 manifest.json。');
   const m = value.manifest;
   if (m.schema !== 'progress/module/v1' || typeof m.id !== 'string' || !/^[a-z][a-z0-9-]*(\.[a-z0-9-]+)+$/.test(m.id) || !text(m.name) || !text(m.author) || typeof m.description !== 'string' || !/^\d+\.\d+\.\d+$/.test(m.version)) throw new Error('组件清单格式或版本无效。');
-  if (!object(m.runtime) || !['time_range', 'manual', 'quota', 'static', 'http', 'codex_usage', 'provider_quota'].includes(m.runtime.type)) throw new Error('组件需要当前版本尚未支持的能力，请使用兼容组件或更新应用。');
+  if (!object(m.runtime) || !['time_range', 'manual', 'quota', 'static', 'http', 'codex_usage', 'provider_quota', 'mi_home'].includes(m.runtime.type)) throw new Error('组件需要当前版本尚未支持的能力，请使用兼容组件或更新应用。');
+  if (m.runtime.type === 'mi_home' && (m.id !== 'dev.progress.mi-home' || Object.keys(m.runtime).some(k => k !== 'type'))) throw new Error('米家连接仅供设备模块使用。');
   if (m.runtime.type === 'codex_usage' && (m.id !== 'dev.progress.codex-usage' || Object.keys(m.runtime).some(k => k !== 'type'))) throw new Error('Codex 连接仅供官方预设使用。');
   if (m.runtime.type === 'static' && m.runtime.entry !== 'data.json') throw new Error('静态组件的数据入口必须是 data.json。');
   if (m.runtime.type === 'http' && (typeof m.runtime.url !== 'string' || !m.runtime.url.length || (m.runtime.refresh_interval !== undefined && (!finite(m.runtime.refresh_interval) || m.runtime.refresh_interval < 5)))) throw new Error('HTTP 配置无效，刷新间隔至少为 5 秒。');
