@@ -180,7 +180,7 @@ function AuthDialog({ close, onLogin, providers, register, switchMode }: {
         {switchMode && <button type="button" className="button secondary" disabled={busy} onClick={switchMode}>
           {register ? '返回登录' : '注册账号'}
         </button>}
-        <button type="submit" className="button primary" disabled={busy || register && !proof}>
+        <button type="submit" className="button primary" disabled={busy || register && !proof} aria-busy={busy}>
           {register ? busy ? '正在注册…' : '注册' : busy ? '正在登录…' : '登录'}
         </button>
       </div>
