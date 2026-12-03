@@ -11,7 +11,7 @@ import { builtins, demoWorkspace, emptyWorkspace } from './core/components';
 import { cardsBundle, clone, layoutSizes, colors, compatibleRenderers, defaultConfig, refreshInterval, removeCards, restoreCards, uid, type Card, type Component, type Config, type Instance, type Metric, type Renderer, type Workspace } from './core/model';
 import { importFile, mergeWorkspace, packageWorkspace, portableWorkspace, type ConflictMode } from './core/packages';
 import { download, saveWorkspace } from './core/storage';
-import { configErrors } from './core/validation';
+import { configErrors, templateUrl } from './core/validation';
 import { fetchMetrics, localMetrics, runtimeError } from './core/runtime';
 import { useMetrics, type Snapshot } from './hooks/useMetrics';
 import { ComponentIcon, Modal, SchemaForm } from './ui/shared';
@@ -93,6 +93,7 @@ export function App({ initialWorkspace, storageError, initialUiStyle, hosted }: 
   const [toast, setToast] = useState<{ message: string; error?: boolean; undo?: () => void } | null>(null);
   const [persistError, setPersistError] = useState(storageError ?? '');
   const [persistEnabled, enablePersistence] = useState(!storageError);
+  const [persistRetry, setPersistRetry] = useState(0);
   const [confirmReset, setConfirmReset] = useState(false);
   const [layoutEditing, setLayoutEditing] = useState(false);
   const [layoutCard, setLayoutCard] = useState<string | null>(null);
@@ -114,7 +115,7 @@ export function App({ initialWorkspace, storageError, initialUiStyle, hosted }: 
       if (current) setPersistError(hosted ? error.message : '保存失败，请导出备份并检查设备存储空间。');
     });
     return () => { current = false; };
-  }, [workspace, persistEnabled, persist, !!hosted]);
+  }, [workspace, persistEnabled, persist, !!hosted, persistRetry]);
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(null), toast.undo ? 10000 : 4500); return () => clearTimeout(timer); }, [toast]);
   useEffect(() => {
     const root = document.documentElement;
@@ -269,7 +270,9 @@ export function App({ initialWorkspace, storageError, initialUiStyle, hosted }: 
         </>}
       </header>
       <div className="page-content" tabIndex={-1}>
-        {persistError && <div role="alert" className="notice error-notice">{persistError}{!persistEnabled && <button onClick={() => enablePersistence(true)}>保存当前工作区</button>}</div>}
+        {persistError && <div role="alert" className="notice error-notice">{persistError}{hosted
+          ? <button onClick={() => setPersistRetry(value => value + 1)}>重试保存</button>
+          : !persistEnabled && <button onClick={() => enablePersistence(true)}>保存当前工作区</button>}</div>}
         {view === 'dashboard' && <>
           {allDemo && <div className="section-toolbar"><span className="demo-workspace-label">示例工作区</span><button className="text-button" onClick={() => deleteCards(demoIds, '已移除示例卡片。')}>移除示例</button></div>}
           {filtered.length || layoutEditing && workspace.cards.length ? <WorkspaceGrid key={`${folderId}:${workspace.scrollDirection??'vertical'}`} focusCardId={focusedCard} workspace={scoped} visibleIds={filtered.map(card => card.id)} snapshots={data} now={now} online={online} editing={layoutEditing} onEditing={editLayout} layoutCard={layoutCard} onLayoutCard={setLayoutCard} controller={gridController}
@@ -300,6 +303,7 @@ export function App({ initialWorkspace, storageError, initialUiStyle, hosted }: 
           </ul> : <p className="section-empty">{componentQuery ? '没有匹配的组件' : '尚无已安装组件'}</p>}
         </div>}
         {view === 'settings' && <div ref={settingsSurface} className="settings-content">
+          {hosted?.settings}
           {android ? <>
             <SettingsGroup title="外观">
               <PreferenceChoice Icon={PaintRoller} title="界面风格" description="应用的导航、菜单和控件"
@@ -332,7 +336,7 @@ export function App({ initialWorkspace, storageError, initialUiStyle, hosted }: 
             </SettingsGroup>
           ) : (<section className="settings-panel"><h2>已安装组件</h2><div className="settings-row"><strong>{installedComponents.length} 个组件</strong><button className="button secondary" onClick={() => selectView('components')}>管理组件</button></div></section>)}
           <section className="settings-panel"><h2>连接</h2>{!workspace.connections?.length && <p className="section-empty">暂无连接</p>}{workspace.connections?.map(connection=>{const instance=workspace.instances.find(i=>i.connectionIds?.includes(connection.id));const card=workspace.cards.find(c=>c.instanceId===instance?.id);return <div className="settings-row" key={connection.id}><div><strong>{connection.label}</strong><span>{connection.kind==='relay'?'设备中继':'直接连接'} · {connection.reconnect?'等待重连':connection.method} · 优先级 {connection.priority}</span></div>{card&&<button className="button secondary" onClick={()=>editCard(card)}>管理连接</button>}</div>;})}</section>
-          {hosted?.settings ?? <ConnectionSettings workspace={workspace} onRestore={setIncoming} onConnectCodex={() => { const codex = builtins.find(component => component.manifest.id === 'dev.progress.codex-usage'); if (codex) selectComponent(codex); }}/>}
+          {!hosted && <ConnectionSettings workspace={workspace} onRestore={setIncoming} onConnectCodex={() => { const codex = builtins.find(component => component.manifest.id === 'dev.progress.codex-usage'); if (codex) selectComponent(codex); }}/>}
           {android ? (
             <SettingsGroup title="数据迁移">
               <PreferenceAction Icon={FileOutput} title="导出工作区" onClick={() => openExport()}/>
@@ -513,7 +517,16 @@ function EditorDialog({ editor, workspace, now, initialMetrics, onClose, onSave,
     <div className="editor-body">
       {!appearance && <div className="editor-steps"><span className={step === 0 ? 'active' : ''}><i>1</i>配置</span><span className="step-line"/><span className={step === 1 ? 'active' : ''}><i>2</i>预览与添加</span></div>}
       <MotionContent stage={step}>{step === 0 ? <><label className="field"><span>名称<i className="required-dot"/></span><input data-autofocus="" value={name} maxLength={100} onChange={event => { setName(event.target.value); setErrors([]); }}/></label>
-        <SchemaForm schema={component.configSchema} component={component} config={config} onChange={next => { setConfig(next); setErrors([]); }}/>
+        <SchemaForm schema={component.configSchema} component={component} config={config} onChange={next => {
+          const runtime = component.manifest.runtime;
+          if (runtime.type === 'http' && templateUrl(runtime.url, config) !== templateUrl(runtime.url, next)) {
+            setNetworkConsent(false);
+            setBackgroundCollection(false);
+            abort.current?.abort();
+          }
+          setConfig(next);
+          setErrors([]);
+        }}/>
         {component.manifest.runtime.type === 'http' && <label className="field"><span>刷新间隔（秒）</span><input type="number" min={5} max={86400} step={1} value={Number.isFinite(interval) ? interval : ''} onChange={event => { setIntervalValue(event.target.value ? Number(event.target.value) : NaN); setErrors([]); }} onBlur={() => { if (!Number.isInteger(interval) || interval < 5 || interval > 86400) setErrors(['刷新间隔需要为 5–86400 秒的整数。']); }}/></label>}
         {component.manifest.runtime.type==='http'&&<><p className="form-hint">服务地址应返回进度 JSON，网站首页无法直接提供进度。</p><label className="network-permission"><input type="checkbox" disabled={!hasExtension||!networkConsent} checked={backgroundCollection} onChange={e=>setBackgroundCollection(e.target.checked)}/><span><strong>关闭网页后继续采集</strong><small>{hasExtension?'使用已授权的 Chrome 后台插件，最低间隔 30 秒。':'需要安装 Progress Chrome 后台插件。移动端仍在页面内采集。'}</small></span></label>{hasExtension&&<button className="text-button" onClick={()=>void extensionRequest('OPTIONS')}>授权接口域名</button>}</>}
         {sharedCount > 1 && <div className="notice">此配置由 {sharedCount} 张卡片共享，保存后会同步更新。</div>}

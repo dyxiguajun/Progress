@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Search, CornerDownLeft } from 'lucide-react';
 import type { Workspace } from '../core/model';
 import type { Snapshot } from '../core/sourceState';
@@ -17,7 +17,7 @@ export function Spotlight({ workspace, snapshots, onClose, onSelect }: { workspa
       if (event.key === 'Enter' && results[active]) { event.preventDefault(); onSelect(results[active]); }
     }}/></div></div>
     <div ref={list} id={listId} role="listbox" aria-label="卡片搜索结果" className="spotlight-results">
-      {results.map((result, index) => <button id={`${listId}-${index}`} key={result.id} style={{'--result-index':index} as CSSProperties} role="option" aria-selected={index === active} tabIndex={-1} onMouseMove={() => setSelection(index)} onClick={() => onSelect(result)}>
+      {results.map((result, index) => <button id={`${listId}-${index}`} key={result.id} role="option" aria-selected={index === active} tabIndex={-1} onMouseMove={() => setSelection(index)} onClick={() => onSelect(result)}>
         <span className="spotlight-icon"><ComponentIcon component={workspace.components.find(c => c.manifest.id === result.componentId)!} icon={workspace.cards.find(card=>card.id===result.id)?.icon}/></span><span><strong>{result.title}</strong><small>{result.folder} · {result.context}</small></span><CornerDownLeft size={15}/>
       </button>)}
     </div>

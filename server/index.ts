@@ -11,6 +11,8 @@ import { error, json, readBody } from './http';
 import { assertWorkspace } from '../src/core/validation';
 
 const maxBytes = 2 * 1024 * 1024;
+const maxActiveWrites = 6;
+let activeWrites = 0;
 const hash = (value: string | Buffer) => createHash('sha256').update(value).digest();
 const token = (process.env.PROGRESS_TOKEN_FILE
   ? readFileSync(process.env.PROGRESS_TOKEN_FILE, 'utf8').trim()
@@ -114,9 +116,11 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     if (accounts ? !owner : !timingSafeEqual(credential, hash(req.headers.authorization ?? ''))) return error(res, 401, 'unauthorized');
     if (accounts && req.headers['x-progress-account'] !== owner?.id) return error(res, 403, 'account_changed');
     const workspaceFile = accounts && owner ? accounts.workspaceFile(owner) : file;
+    res.setHeader('Cache-Control', 'no-store, no-transform');
     if (req.method === 'GET' || req.method === 'HEAD') {
       const bytes = readWorkspace(workspaceFile);
-      res.writeHead(200, { 'Content-Type': 'application/json', ETag: version(bytes) }).end(req.method === 'HEAD' ? undefined : bytes ?? 'null');
+      const revision = version(bytes);
+      res.writeHead(200, { 'Content-Type': 'application/json', ETag: revision, 'X-Progress-Revision': revision }).end(req.method === 'HEAD' ? undefined : bytes ?? 'null');
       return;
     }
     if (req.method !== 'PUT') {
@@ -126,33 +130,14 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     if (accounts && !accounts.trustedMutation(req)) return error(res, 403, 'origin_rejected');
     if (!req.headers['if-match']) return error(res, 428, 'revision_required');
     if (req.headers['content-type']?.split(';')[0].trim() !== 'application/json') return error(res, 415, 'unsupported_media_type');
-    const text = await readBody(req, maxBytes);
-    if (text === undefined) {
+    if (activeWrites >= maxActiveWrites) {
+      res.setHeader('Retry-After', '2');
       res.setHeader('Connection', 'close');
-      return error(res, 413, 'workspace_too_large');
+      return error(res, 429, 'retry_later');
     }
-    let bytes: Buffer;
-    try {
-      const workspace: unknown = JSON.parse(text);
-      assertWorkspace(workspace);
-      bytes = Buffer.from(JSON.stringify(portableWorkspace(workspace)));
-    } catch {
-      return error(res, 422, 'invalid_workspace');
-    }
-    if (bytes.length > maxBytes) return error(res, 413, 'workspace_too_large');
-
-    // One process owns the data directory. No await between checking and replacing.
-    if (accounts && accounts.user(req)?.id !== owner?.id) return error(res, 401, 'unauthorized');
-    if (req.headers['if-match'] !== version(readWorkspace(workspaceFile))) return error(res, 412, 'revision_changed');
-    const temporary = `${workspaceFile}.tmp`;
-    try {
-      writeFileSync(temporary, bytes, { mode: 0o600, flush: true });
-      renameSync(temporary, workspaceFile);
-    } finally {
-      try { unlinkSync(temporary); }
-      catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
-    }
-    res.writeHead(204, { ETag: version(bytes) }).end();
+    activeWrites++;
+    try { await saveWorkspace(req, res, workspaceFile, owner?.id); }
+    finally { activeWrites--; }
     return;
   }
 
@@ -173,6 +158,37 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     if ((cause as NodeJS.ErrnoException).code === 'ENOENT') return error(res, 404, 'not_found');
     throw cause;
   }
+}
+
+async function saveWorkspace(req: IncomingMessage, res: ServerResponse, workspaceFile: string, accountId?: string) {
+  const text = await readBody(req, maxBytes);
+  if (text === undefined) {
+    res.setHeader('Connection', 'close');
+    return error(res, 413, 'workspace_too_large');
+  }
+  let bytes: Buffer;
+  try {
+    const workspace: unknown = JSON.parse(text);
+    assertWorkspace(workspace);
+    bytes = Buffer.from(JSON.stringify(portableWorkspace(workspace)));
+  } catch {
+    return error(res, 422, 'invalid_workspace');
+  }
+  if (bytes.length > maxBytes) return error(res, 413, 'workspace_too_large');
+
+  // One process owns the data directory. No await between checking and replacing.
+  if (accounts && accounts.user(req)?.id !== accountId) return error(res, 401, 'unauthorized');
+  if (req.headers['if-match'] !== version(readWorkspace(workspaceFile))) return error(res, 412, 'revision_changed');
+  const temporary = `${workspaceFile}.tmp`;
+  try {
+    writeFileSync(temporary, bytes, { mode: 0o600, flush: true });
+    renameSync(temporary, workspaceFile);
+  } finally {
+    try { unlinkSync(temporary); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+  }
+  const revision = version(bytes);
+  res.writeHead(204, { ETag: revision, 'X-Progress-Revision': revision }).end();
 }
 
 const server = createServer({ requestTimeout: 15_000, headersTimeout: 10_000, connectionsCheckingInterval: 1_000 }, (req, res) => {

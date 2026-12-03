@@ -73,7 +73,8 @@ test('server authenticates, validates, persists and protects revisions', { timeo
     assert.equal((await fetch(base + '/')).status, 404);
     const restored = await read();
     assert.equal(restored.headers.get('ETag'), revision);
-    assert.equal(restored.headers.get('Cache-Control'), 'no-store');
+    assert.equal(restored.headers.get('X-Progress-Revision'), revision);
+    assert.equal(restored.headers.get('Cache-Control'), 'no-store, no-transform');
     assert.deepEqual(await restored.json(), workspace);
     await stop();
     base = await start(true, true);
