@@ -12,7 +12,9 @@ pnpm build
 pnpm extension:build
 ```
 
-`pnpm test` runs Vitest once. `pnpm build` runs `tsc -b` and Vite; TypeScript includes source, tests and the main configuration files. The extension has a separate build. Run it when changing the extension, its bridge, shared HTTP/PDM logic or extension build configuration. There is no configured CI workflow, lint script or separate end-to-end browser test command.
+`pnpm test` runs Vitest once. `pnpm build` runs `tsc -b` and Vite; TypeScript includes source, tests and the main configuration files. The extension has a separate build. Run it when changing the extension, its bridge, shared HTTP/PDM logic or extension build configuration. There is no configured CI workflow or lint script.
+
+For an optional offline UI check, run `python tests/web_interactions.py` after `pnpm build`. Use Python 3.9+ with Playwright and its Chromium browser installed, or set `PLAYWRIGHT_CHANNEL=chrome` to use installed Chrome. The script intercepts requests and serves only local build assets. It checks wallpaper rotation and fallback, fonts, credits, mobile layout, reduced motion, navigation and keyboard focus.
 
 During development, select a relevant file or test name:
 
@@ -34,6 +36,7 @@ The final command watches for changes; stop it with Ctrl+C. Focused tests speed 
 | `card-groups.test.ts`, `scroll.test.ts` | Group references/intent, directional layouts and native input scrolling |
 | `mobile-background.test.ts` | Mobile profile portability, all sixteen footprints, HTTP diagnostics and mock extension scheduling/cache/permissions |
 | `motion-visual.test.ts` | Geometry and presentation helpers; not browser screenshot comparison |
+| `navigation.test.ts` | Component library entry points, return routes and focus targets |
 | `codex.test.ts`, `codex-agent.test.mjs` | Quota adaptation, account binding, cache/portability and fake app-server protocol/HTTP guards |
 | `providers.test.ts` | Connection references, provider semantics, source selection and continuation regressions |
 | `pairing-agent.test.mjs`, `vault.test.ts` | Synthetic encrypted pairing, approval/revocation/restart behavior and device-store concurrency |

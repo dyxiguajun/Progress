@@ -2,7 +2,6 @@ import {useLayoutProfile} from '../hooks/useLayoutProfile';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { ArrowRight, Copy, FileOutput, Grid2X2, Minus, Settings, Trash2 } from 'lucide-react';
 import { ContextVeil } from './shared';
-import { useContinuousSurface } from './geometry';
 import { type Card, type LayoutVariant, type Workspace } from '../core/model';
 import { layoutComponent, fittingVariant, fittingHorizontalVariant, resolveHorizontalGrid, layoutsFor, preferredVariant, reflow, resolveGrid, resolvePlacements, reflowHorizontal, variantDensity, variantLabel, type Placement } from '../core/grid';
 import { HOLD_FOR_DRAG, HOLD_FOR_MENU, GROUP_CENTER_HOLD, GROUP_APPROACH_IDLE, movementIntent, anchorMenu, jiggleParameters, retainValidPlacement, groupingIntent, type GroupingIntent } from '../core/gestures';
@@ -61,7 +60,6 @@ export function WorkspaceGrid(props: Props) {
   const menuState = useRef(menu); menuState.current = menu;
   const menuPresence = usePresence(!!menu), shadePresence = usePresence(!!focusId), visibleMenu = useRetained(menu), visibleFocus = useRetained(focusId);
   const menuRef = useRef<HTMLDivElement>(null), menuTrigger = useRef<HTMLElement | null>(null);
-  useContinuousSurface(menuRef,18,menuPresence.present);
   const callbacks = useRef(props); callbacks.current = props;
   const current = useRef({ grid, slots, editing }); current.current = { grid, slots, editing };
   const actions=useRef({move,finish});actions.current={move,finish};
@@ -320,7 +318,7 @@ export function WorkspaceGrid(props: Props) {
       })}
     </section></div>
     <span className="sr-only" role="status" aria-live="polite">{message}</span>
-    {!skipContextExit && menuPresence.present && visibleMenu && contextCard && <div ref={menuRef} className={`card-context continuous-surface ${menuPresence.closing ? 'is-leaving' : ''}`} aria-hidden={menuPresence.closing || undefined} role="menu" aria-label="卡片操作" style={{ left: visibleMenu.x, top: visibleMenu.y }} onKeyDown={event => {
+    {!skipContextExit && menuPresence.present && visibleMenu && contextCard && <div ref={menuRef} className={`card-context ${menuPresence.closing ? 'is-leaving' : ''}`} aria-hidden={menuPresence.closing || undefined} role="menu" aria-label="卡片操作" style={{ left: visibleMenu.x, top: visibleMenu.y }} onKeyDown={event => {
       const items = Array.from(menuRef.current!.querySelectorAll<HTMLElement>('[role="menuitem"]')), index = items.indexOf(document.activeElement as HTMLElement);
       if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) { event.preventDefault(); items[event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus(); }
     }}>

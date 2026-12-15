@@ -8,7 +8,6 @@ import { ComponentIcon } from './shared';
 import { dateText, duration, MetricView } from './MetricView';
 import { CardFill } from './CardFill';
 import { isCardBodyActivationTarget } from './activation';
-import { useContinuousSurface } from './geometry';
 import {ConfiguredContent} from './ConfiguredContent';
 import {useCardContentGuard} from './useCardContentGuard';
 import {metricLabel,percentageText} from '../core/presentation';
@@ -18,7 +17,7 @@ export function ProgressCard({ card, instance, component, snapshot, now, online,
   density?: string; editing?: boolean; supported?: boolean;
   onEdit: () => void; onDetails: () => void; onRetry: () => void; onLayout?: () => void;
 }) {
-  const surface=useRef<HTMLElement>(null);useContinuousSurface(surface,22);
+  const surface=useRef<HTMLElement>(null);
   const metric = snapshot?.metrics.find(item => item.id === card.metricId);
   useCardContentGuard(surface,JSON.stringify([metric,snapshot?.quota,card.display,density]),!card.displayPreferences);
   const codex = ['codex_usage','provider_quota'].includes(component.manifest.runtime.type);
@@ -29,7 +28,7 @@ export function ProgressCard({ card, instance, component, snapshot, now, online,
   const custom=card.displayPreferences?.fields,showIcon=custom?custom.includes('icon'):true,showTitle=custom?custom.includes('title'):card.display?.title!==false;
   const ratio=metric?proportion(metric,now):null;
   const description=metric?`${metricLabel(metric)} ${ratio===null?metric.value??'暂无数据':percentageText(ratio)+'%'}`:snapshot?.quota?.groups.flatMap(g=>g.windows.map(w=>`${w.label} ${w.remainingPercent===null?'暂不可用':percentageText(w.remainingPercent/100)+'% 剩余'}`)).join('，');
-  return <article ref={surface} data-operation-source={card.id} tabIndex={0} aria-label={`${title}，${editing ? '调整布局' : '查看详情'}`} aria-description={description} className={`progress-card continuous-surface ${codex ? 'codex-card' : ''} ${card.renderer==='fill'?'surface-progress':''} layout-${density} ${abnormal ? 'has-warning' : ''} ${!showTitle ? 'hide-card-title' : ''}`} style={{ '--accent': card.color } as React.CSSProperties}
+  return <article ref={surface} data-operation-source={card.id} tabIndex={0} aria-label={`${title}，${editing ? '调整布局' : '查看详情'}`} aria-description={description} className={`progress-card ${codex ? 'codex-card' : ''} ${card.renderer==='fill'?'surface-progress':''} layout-${density} ${abnormal ? 'has-warning' : ''} ${!showTitle ? 'hide-card-title' : ''}`} style={{ '--accent': card.color } as React.CSSProperties}
     onClick={event => { if (isCardBodyActivationTarget(event.target)&&window.getSelection()?.isCollapsed!==false) { if (editing) onLayout?.(); else onDetails(); } }}
     onKeyDown={event => { if (event.target === event.currentTarget && ['Enter', ' '].includes(event.key)) { event.preventDefault(); if (editing) onLayout?.(); else onDetails(); } }}>
     {card.renderer==='fill'&&metric&&(!custom||custom.includes('progress'))&&<CardFill metric={metric} color={card.color} direction={card.fillDirection} now={now}/>}

@@ -6,7 +6,6 @@ import {sourceState,sourceStateLabels,type Snapshot} from '../core/sourceState';
 import {formatQuantity,metricLabel,percentageText} from '../core/presentation';
 import {ComponentIcon} from './shared';
 import {isCardBodyActivationTarget} from './activation';
-import {useContinuousSurface} from './geometry';
 
 export function GroupMetrics({group,workspace,snapshots,now,online,density='large',detailed=false,onMember}:{group:CardGroup;workspace:Workspace;snapshots:Record<string,Snapshot>;now:number;online:boolean;density?:string;detailed?:boolean;onMember?:(card:Card)=>void}) {
   const simple=groupIsSimple(group,workspace);
@@ -34,8 +33,7 @@ export function GroupMetrics({group,workspace,snapshots,now,online,density='larg
   </div>{!items.length&&<p className="form-hint">所选指标暂不可用，打开组合可编辑成员配置。</p>}</>;
 }
 export function GroupCard({group,workspace,snapshots,now,online,density,editing,onOpen,onLayout,onMember}:{group:CardGroup;workspace:Workspace;snapshots:Record<string,Snapshot>;now:number;online:boolean;density:string;editing:boolean;onOpen:()=>void;onLayout:()=>void;onMember:(card:Card)=>void}) {
-  const surface=useRef<HTMLElement>(null);useContinuousSurface(surface,22);
-  return <article ref={surface} data-operation-source={group.cardIds[0]} tabIndex={0} className={`progress-card continuous-surface group-card layout-${density}`} aria-label={`${group.name}，${group.cardIds.length} 张卡片`} onClick={event=>{if(isCardBodyActivationTarget(event.target)){if(editing)onLayout();else onOpen();}}} onKeyDown={event=>{if(event.target===event.currentTarget&&['Enter',' '].includes(event.key)){event.preventDefault();if(editing)onLayout();else onOpen();}}}>
+  return <article data-operation-source={group.cardIds[0]} tabIndex={0} className={`progress-card group-card layout-${density}`} aria-label={`${group.name}，${group.cardIds.length} 张卡片`} onClick={event=>{if(isCardBodyActivationTarget(event.target)){if(editing)onLayout();else onOpen();}}} onKeyDown={event=>{if(event.target===event.currentTarget&&['Enter',' '].includes(event.key)){event.preventDefault();if(editing)onLayout();else onOpen();}}}>
     {editing&&<button className="icon-button group-config" aria-label={`编辑 ${group.name}`} onClick={onOpen}><MoreHorizontal size={20}/></button>}
     <GroupMetrics group={group} workspace={workspace} snapshots={snapshots} now={now} online={online} density={density} onMember={editing?undefined:onMember}/>
   </article>;

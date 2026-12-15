@@ -1,7 +1,7 @@
 import {extensionAvailable,extensionRequest} from './core/extension';
 import {useLayoutProfile} from './hooks/useLayoutProfile';
 import {writeLayout} from './core/grid';
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent } from 'react';
 import { App as NativeApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { AlertCircle, ArrowLeft, ArrowRight, Check, FileArchive, FileInput, FileOutput, Grid2X2, LayoutDashboard, Layers3, Menu, Folder, Star, Briefcase, Heart, PanelLeftClose, Pencil, Minus, ArrowUp, ArrowDown, Plus, RefreshCw, Search, Settings, X } from 'lucide-react';
@@ -28,10 +28,10 @@ import { CardDetails } from './ui/CardDetails';
 import { componentDescription, componentName, isPreset } from './ui/componentCopy';
 import { Spotlight } from './ui/Spotlight';
 import { MotionContent, usePageMotion, usePresence, useToolbarMotion } from './ui/motion';
+import { dashboard, navigate, type View } from './ui/navigation';
 import { OperationLayer } from './ui/OperationLayer';
 import { IconPicker } from './ui/IconPicker';
 import { FolderName } from './ui/FolderName';
-import { useContinuousChildren } from './ui/geometry';
 import { CardFill } from './ui/CardFill';
 import {combineCards,dissolveGroup,duplicateGroup,groupForCard} from './core/cardGroups';
 import {GroupDetails} from './ui/GroupDetails';
@@ -40,18 +40,17 @@ import {DisplayOptions} from './ui/DisplayOptions';
 import {CardPreview} from './ui/CardPreview';
 
 type Editor = { component: Component; instance?: Instance; card?: Card; appearance?: boolean; provider?: QuotaProvider };
-type View = 'dashboard' | 'components' | 'settings';
 const rendererNames: Record<Renderer, string> = { bar: '进度条', ring: '环形', number: '数字 / 状态', quota: '配额组合', fill: '整卡填充' };
 
 
 export function App({ initialWorkspace, storageError }: { initialWorkspace: Workspace; storageError?: string }) {
   const profile=useLayoutProfile();
   const [workspace, setWorkspace] = useState(initialWorkspace);
-  const [view, setView] = useState<View>('dashboard');
-  const pageMotion=usePageMotion(view);
-  const sidebarSurface=useRef<HTMLElement>(null),settingsSurface=useRef<HTMLDivElement>(null);
-  useContinuousChildren(sidebarSurface,'.folder-main,.brand-mark');
-  useContinuousChildren(settingsSurface,'.settings-panel,.segmented,.segmented button',view==='settings');
+  const [page, setPage] = useState(dashboard);
+  const { view, parent } = page;
+  const pageMotion = usePageMotion(page);
+  const sidebarSurface = useRef<HTMLElement>(null);
+  const menuTrigger = useRef<HTMLButtonElement>(null);
   const [folderId, setFolderId] = useState(initialWorkspace.folders?.[0]?.id ?? 'default');
   const [collapsed, setCollapsed] = useState(false);
   const [folderEditor, setFolderEditor] = useState<string | null>(null);
@@ -95,15 +94,64 @@ export function App({ initialWorkspace, storageError }: { initialWorkspace: Work
     void saveWorkspace(workspace).then(() => setPersistError('')).catch(() => setPersistError('保存失败，请导出备份并检查设备存储空间。'));
   }, [workspace, persistEnabled]);
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(null), toast.undo ? 10000 : 4500); return () => clearTimeout(timer); }, [toast]);
-  useEffect(() => { document.documentElement.dataset.theme = workspace.theme; }, [workspace.theme]);
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.dataset.theme = workspace.theme;
+    const bar = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    const media = matchMedia('(prefers-color-scheme: dark)');
+    const sync = () => { if (bar) bar.content = getComputedStyle(root).backgroundColor; };
+    sync();
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, [workspace.theme]);
   useEffect(() => { if (!workspace.folders?.some(f => f.id === folderId)) setFolderId(workspace.folders?.[0]?.id ?? 'default'); }, [workspace.folders, folderId]);
+  function selectView(next: View) {
+    const target = navigate(page, next);
+    pageMotion.capture(target);
+    setPage(target);
+    setMobileSidebar(false);
+    setLayoutEditing(false);
+    setLayoutCard(null);
+  }
+  useLayoutEffect(() => {
+    if (!mobileSidebar) return;
+    const small = matchMedia('(max-width: 680px)');
+    const resize = () => { if (!small.matches) setMobileSidebar(false); };
+    small.addEventListener('change', resize);
+    sidebarSurface.current?.querySelector<HTMLElement>('.sidebar-toggle, .folder-main')?.focus({ preventScroll: true });
+    return () => {
+      small.removeEventListener('change', resize);
+      const trigger = menuTrigger.current;
+      requestAnimationFrame(() => {
+        if (small.matches && trigger?.isConnected && !trigger.closest('[inert]')) trigger.focus({ preventScroll: true });
+      });
+    };
+  }, [mobileSidebar]);
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && !document.querySelector('dialog[open]')) { event.preventDefault(); setSearchOpen(true); }
-      if (event.key === 'Escape') { setAddMenu(false); setMobileSidebar(false); if (!document.querySelector('dialog[open]')) setFolderEditing(false); }
+      if (event.isComposing || event.defaultPrevented || document.querySelector('dialog[open]')) return;
+      if (mobileSidebar && event.key === 'Tab') {
+        const controls = sidebarSurface.current?.querySelectorAll<HTMLElement>('a[href], button:not(:disabled, [inert])');
+        if (!controls?.length) return;
+        const first = controls[0], last = controls[controls.length - 1];
+        if (event.target === (event.shiftKey ? first : last)) {
+          event.preventDefault();
+          (event.shiftKey ? last : first).focus();
+        }
+        return;
+      }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        if (!mobileSidebar) setSearchOpen(true);
+      }
+      if (event.key !== 'Escape') return;
+      if (mobileSidebar) setMobileSidebar(false);
+      else if (folderEditing) setFolderEditing(false);
+      else if (view !== 'dashboard' && event.target instanceof Element && !event.target.closest('input, select, textarea, [role=menu]')) selectView(parent);
     };
-    document.addEventListener('keydown', keydown); return () => document.removeEventListener('keydown', keydown);
-  }, []);
+    document.addEventListener('keydown', keydown);
+    return () => document.removeEventListener('keydown', keydown);
+  }, [page, mobileSidebar, folderEditing]);
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
     const listener = NativeApp.addListener('backButton', () => {
@@ -113,11 +161,10 @@ export function App({ initialWorkspace, storageError }: { initialWorkspace: Work
       else if (confirmReset) setConfirmReset(false); else if (mobileSidebar) setMobileSidebar(false); else if (addMenu) setAddMenu(false);
       else if (gridController.current?.dismiss()) { /* Active gesture or context menu consumed Back. */ }
       else if (layoutEditing) setLayoutEditing(false);
-      else if (searchOpen) setSearchOpen(false); else if (folderEditing) setFolderEditing(false); else if (view !== 'dashboard') setView('dashboard'); else void NativeApp.minimizeApp();
+      else if (searchOpen) setSearchOpen(false); else if (folderEditing) setFolderEditing(false); else if (view !== 'dashboard') selectView(parent); else void NativeApp.minimizeApp();
     });
     return () => { void listener.then(handle => handle.remove()); };
-  }, [exportSelection, detailCard, editor, presetModal, importModal, incoming, confirmReset, mobileSidebar, addMenu, searchOpen, folderEditing, view, layoutEditing]);
-  const selectView = (next: View) => { pageMotion.capture(next); setView(next); setMobileSidebar(false); setLayoutEditing(false); setLayoutCard(null); };
+  }, [exportSelection, detailCard, editor, presetModal, importModal, incoming, confirmReset, mobileSidebar, addMenu, searchOpen, folderEditing, page, layoutEditing]);
   const editLayout = (value: boolean) => { toolbarFocus.current = !!document.activeElement?.closest('.topbar-actions,.search-trigger'); setLayoutEditing(value); setAddMenu(false); if (value) setSearchOpen(false); else setLayoutCard(null); };
   const editCard = (card: Card) => { setFocusedCard(null); const instance = workspace.instances.find(i => i.id === card.instanceId)!; const component = workspace.components.find(c => c.manifest.id === instance.componentId)!; setEditor({ component, instance, card,provider:component.manifest.quotaProvider }); };
   const duplicateCard = (card: Card) => {
@@ -142,7 +189,7 @@ export function App({ initialWorkspace, storageError }: { initialWorkspace: Work
     setToast({ message, undo: () => { setWorkspace(current => restoreCards(current, before, ids)); setToast({ message: '已撤销删除。' }); } });
   }
   function addExamples() {
-    try { const examples=demoWorkspace(); examples.folders=workspace.folders; examples.cards=examples.cards.map(c=>({...c,folderId,id:workspace.cards.some(existing=>existing.id===c.id&&existing.folderId!==folderId)?uid():c.id})); setWorkspace(migrateFolders(mergeWorkspace(workspace, examples, 'skip'))); setView('dashboard'); notify('已添加示例。'); }
+    try { const examples=demoWorkspace(); examples.folders=workspace.folders; examples.cards=examples.cards.map(c=>({...c,folderId,id:workspace.cards.some(existing=>existing.id===c.id&&existing.folderId!==folderId)?uid():c.id})); setWorkspace(migrateFolders(mergeWorkspace(workspace, examples, 'skip'))); selectView('dashboard'); notify('已添加示例。'); }
     catch (error) { notify((error as Error).message, true); }
   }
   async function readFile(event: ChangeEvent<HTMLInputElement>) {
@@ -165,7 +212,11 @@ export function App({ initialWorkspace, storageError }: { initialWorkspace: Work
   const currentFolder = workspace.folders?.find(f => f.id === folderId);
   const scoped = folderWorkspace(workspace, folderId);
   const filtered = scoped.cards;
-  const searchedComponents = workspace.components.filter(component => `${component.manifest.name} ${componentDescription(component)}`.toLowerCase().includes(componentSearch.toLowerCase()));
+  const installedComponents = workspace.components.filter(component => !isPreset(component));
+  const componentQuery = componentSearch.trim().toLowerCase();
+  const searchedComponents = installedComponents.filter(component =>
+    `${component.manifest.name} ${componentDescription(component)}`.toLowerCase().includes(componentQuery)
+  );
   const details = workspace.cards.find(card => card.id === detailCard);
   const title = view === 'dashboard' ? currentFolder?.name ?? '日常' : view === 'components' ? '已安装组件' : '设置';
   const liveEditor = editor ? {...editor,instance:editor.instance ? workspace.instances.find(i=>i.id===editor.instance!.id)??editor.instance:undefined,card:editor.card ? workspace.cards.find(c=>c.id===editor.card!.id)??editor.card:undefined} : null;
@@ -196,8 +247,9 @@ export function App({ initialWorkspace, storageError }: { initialWorkspace: Work
     return <CardDetails card={details} instance={instance} component={component} snapshot={data[instance.id]} now={now} online={online} onClose={()=>setDetailCard(null)} onEdit={()=>{setDetailCard(null);setEditor({component,instance,card:details,provider:component.manifest.quotaProvider});}} onChangeCard={change=>setWorkspace(current=>({...current,cards:current.cards.map(card=>card.id===details.id?{...card,...change}:card)}))} onRetry={()=>refresh(instance.id)}/>;
   })();
   return <div className={`app-shell ${collapsed ? 'sidebar-collapsed' : ''}`}>
-    {sidebarPresence.present && <button className={`sidebar-shade ${sidebarPresence.closing ? 'is-leaving' : ''}`} aria-label="关闭导航" onClick={() => setMobileSidebar(false)}/>}
-    <aside ref={sidebarSurface} className={`sidebar ${mobileSidebar ? 'is-open' : ''} ${folderEditing ? 'is-folder-editing' : ''}`}>
+    {sidebarPresence.present && <button className={`sidebar-shade ${sidebarPresence.closing ? 'is-leaving' : ''}`} aria-label="关闭导航" tabIndex={-1} onClick={() => setMobileSidebar(false)}/>}
+    <aside id="workspace-drawer" ref={sidebarSurface} aria-label="文件夹导航"
+      role={mobileSidebar ? 'dialog' : undefined} aria-modal={mobileSidebar || undefined} className={`sidebar ${mobileSidebar ? 'is-open' : ''} ${folderEditing ? 'is-folder-editing' : ''}`}>
       <div className="brand-row"><a className="brand" href="#" onClick={event => { event.preventDefault(); selectView('dashboard'); }}><div className="brand-mark"><i/><i/><i/></div><strong>进度</strong></a>
         {!folderEditing && <button className="sidebar-toggle icon-button" aria-label={mobileSidebar ? '关闭文件夹' : collapsed ? '展开侧栏' : '收起侧栏'} onClick={() => mobileSidebar ? setMobileSidebar(false) : setCollapsed(!collapsed)}><PanelLeftClose size={20}/></button>}</div>
       <nav aria-label="文件夹">{workspace.folders?.map(folder => { const Icon = {folder:Folder,star:Star,briefcase:Briefcase,heart:Heart}[folder.icon]; return <div className="folder-nav-row" key={folder.id}>
@@ -207,17 +259,17 @@ export function App({ initialWorkspace, storageError }: { initialWorkspace: Work
       </div>; })}</nav>
       <div className="sidebar-footer">{folderEditing && <button className="text-button" aria-label="新建文件夹" onClick={() => {setRemovingFolder(null);setFolderEditor('new');}}><Plus size={20}/><span>新建</span></button>}{<button inert={collapsed&&!folderEditing&&!mobileSidebar} className={folderEditing ? 'text-button folder-edit-toggle' : 'icon-button folder-edit-toggle'} aria-label={folderEditing ? '完成文件夹编辑' : '编辑文件夹'} onClick={() => {setFolderEditing(!folderEditing); if (!folderEditing) setCollapsed(false);}}>{folderEditing ? <Check size={20}/> : <Pencil size={18}/>}{folderEditing && <span>完成</span>}</button>}</div>
     </aside>
-    <main ref={pageMotion.ref} className="main">
-      <header className={`topbar toolbar-${toolbar.phase} ${view === 'settings' ? 'settings-topbar' : ''}`}>
-        <div className="breadcrumb">{view === 'settings' ? <button className="icon-button" aria-label="返回工作区" onClick={() => selectView('dashboard')}><ArrowLeft size={20}/></button> : <button className="icon-button mobile-menu" aria-label="打开文件夹" onClick={() => setMobileSidebar(true)}><Menu size={20}/></button>}{view==='dashboard'&&currentFolder&&(()=>{const Icon={folder:Folder,star:Star,briefcase:Briefcase,heart:Heart}[currentFolder.icon];return <Icon className="breadcrumb-icon" size={20} style={{color:currentFolder.color}}/>;})()}<h1>{title}</h1></div>
-        {view !== 'settings' && <>
+    <main ref={pageMotion.ref} className="main" inert={mobileSidebar} data-direction={page.direction}>
+      <header className={`topbar toolbar-${toolbar.phase}${view === 'dashboard' ? '' : ' management-topbar'}`}>
+        <div className="breadcrumb">{view !== 'dashboard' ? <button className="icon-button management-back" aria-label={parent === 'settings' ? '返回设置' : '返回工作区'} onClick={() => selectView(parent)}><ArrowLeft size={20}/></button> : <button className="icon-button mobile-menu" ref={menuTrigger} aria-label="打开文件夹" aria-controls="workspace-drawer" aria-expanded={mobileSidebar} onClick={() => setMobileSidebar(true)}><Menu size={20}/></button>}{view==='dashboard'&&currentFolder&&(()=>{const Icon={folder:Folder,star:Star,briefcase:Briefcase,heart:Heart}[currentFolder.icon];return <Icon className="breadcrumb-icon" size={20} style={{color:currentFolder.color}}/>;})()}<h1>{title}</h1></div>
+        {view === 'dashboard' && <>
           <div className="toolbar-search" inert={!toolbar.normal || layoutEditing}>
             {toolbar.normal && <button className="search-trigger toolbar-control" aria-label="搜索卡片" title="搜索所有卡片（⌘K / Ctrl+K）" onClick={() => setSearchOpen(true)}><span data-shared="search-icon"><Search size={20}/></span><span data-shared="search-input">搜索…</span><kbd>⌘K</kbd></button>}
           </div>
           <div className="topbar-actions">
             {toolbar.normal && <div className="normal-actions" inert={layoutEditing}>
               <button className="icon-button toolbar-control" title="刷新" aria-label="刷新数据" aria-busy={!!manualRefreshing} disabled={!!manualRefreshing || !online && workspace.instances.some(instance => instance.networkConsent)} onClick={() => refresh()}><RefreshCw size={20} className={manualRefreshing ? 'spin' : ''}/></button>
-              <button className="icon-button toolbar-control" aria-label="设置" title="设置" onClick={() => selectView('settings')}><Settings size={19}/></button>
+              <button className="icon-button toolbar-control dashboard-settings" aria-label="设置" title="设置" onClick={() => selectView('settings')}><Settings size={19}/></button>
               <div className="add-wrap toolbar-control"><button data-operation-trigger="add" className="button primary add-button" aria-label="添加" onClick={() => setAddMenu(true)} aria-expanded={addMenu}><span data-shared="add-icon"><Plus size={18}/></span><span>添加</span></button></div>
             </div>}
             {toolbar.done && <button ref={doneRef} className="button primary layout-done" disabled={toolbar.phase === 'to-normal'} onClick={() => {toolbarFocus.current = true; editLayout(false);}}><Check size={20}/><span>完成</span></button>}
@@ -232,24 +284,44 @@ export function App({ initialWorkspace, storageError }: { initialWorkspace: Work
             onCommit={(slots, columns, preference) => setWorkspace(current => commitPlacements(current, current.autoFill!==false && preference ? (current.scrollDirection==='horizontal'?fillHorizontalHoles:fillHoles)(slots, columns, preference.id) : slots, columns, preference,current.scrollDirection==='horizontal',profile))} onGroup={(source,target)=>{setWorkspace(current=>compactFolder(combineCards(current,source,target)));notify('已组成文件夹。');}} onMember={card=>setDetailCard(card.id)} onEdit={card=>{const group=groupForCard(workspace,card.id);if(group)setGroupId(group.id);else editCard(card);}} onDuplicate={duplicateCard} onExport={card => openExport(groupForCard(workspace,card.id)?.cardIds??[card.id])} onMove={card => setMovingCard(card)} onRemove={removeVisual} onDetails={openVisual} onRetry={refresh}/>
             : <section className="empty-state"><div><LayoutDashboard size={28}/></div><h2>{scoped.cards.length ? '没有匹配的卡片' : '还没有卡片'}</h2><div className="empty-actions"><button className="button primary" onClick={() => setPresetModal(true)}>{scoped.cards.length ? '显示全部' : '添加组件'}</button>{!scoped.cards.length && <button className="button secondary" onClick={addExamples}>查看示例</button>}</div></section>}
         </>}
-        {view === 'components' && <><div className="library-toolbar"><label className="search-box"><Search size={17}/><input aria-label="搜索组件" placeholder="搜索组件" value={componentSearch} onChange={event => setComponentSearch(event.target.value)}/>{componentSearch && <button aria-label="清除组件搜索" onClick={() => setComponentSearch('')}><X size={16}/></button>}</label><button className="button secondary" onClick={() => setImportModal(true)}><FileInput size={17}/>导入组件</button></div>
-          {(['installed'] as const).map(group => {
-            const items = searchedComponents.filter(component => !isPreset(component));
-            return <section className="component-section" key={group}><h2>已安装</h2>{items.length ? <div className="library-grid">{items.map(component => <article className="library-card" key={component.manifest.id}><button className="library-select" key={component.manifest.id} onClick={() => selectComponent(component)}><span className="library-icon"><ComponentIcon component={component} size={23}/></span><span className="library-card-title">{component.manifest.name}</span><p>{componentDescription(component)}</p><span className="library-meta">{component.manifest.author} · v{component.manifest.version}</span></button><button className="text-button danger" onClick={()=>setUninstalling(component)}>卸载组件</button></article>)}</div> : <p className="section-empty">{componentSearch ? '没有匹配的组件' : '尚无已安装组件'}</p>}</section>;
-          })}
-        </>}
-        {view === 'settings' && <div ref={settingsSurface} className="settings-content">
+        {view === 'components' && <div className="library-content">
+          <div className="library-toolbar">
+            <div className="search-box">
+              <Search size={17}/>
+              <input type="search" aria-label="搜索组件" placeholder="搜索组件" value={componentSearch} onChange={event => setComponentSearch(event.target.value)}/>
+            </div>
+            <button className="button primary" onClick={() => setImportModal(true)}><FileInput size={17}/>导入组件</button>
+          </div>
+          {searchedComponents.length ? <ul className="library-list">
+            {searchedComponents.map(component => <li className="library-item" key={component.manifest.id}>
+              <button className="library-select" onClick={() => selectComponent(component)}>
+                <span className="library-icon"><ComponentIcon component={component} size={20}/></span>
+                <span className="library-copy">
+                  <strong>{component.manifest.name}</strong>
+                  <span>{componentDescription(component)}</span>
+                  <small>{component.manifest.author} · v{component.manifest.version}</small>
+                </span>
+              </button>
+              <button className="button library-uninstall" aria-label={`卸载 ${component.manifest.name}`} onClick={() => setUninstalling(component)}>卸载</button>
+            </li>)}
+          </ul> : <p className="section-empty">{componentQuery ? '没有匹配的组件' : '尚无已安装组件'}</p>}
+        </div>}
+        {view === 'settings' && <div className="settings-content">
           <section className="settings-panel"><h2>外观</h2><div className="settings-row"><strong>外观</strong><div className="segmented">{(['system', 'light', 'dark'] as const).map(theme => <button key={theme} aria-pressed={workspace.theme === theme} className={workspace.theme === theme ? 'selected' : ''} onClick={() => setWorkspace({ ...workspace, theme })}>{theme === 'system' ? '跟随系统' : theme === 'light' ? '浅色' : '深色'}</button>)}</div></div></section>
           <section className="settings-panel"><h2>排列方向</h2><div className="settings-row"><strong>排列方向</strong><div className="segmented" role="group" aria-label="排列方向">{(['vertical','horizontal'] as const).map(direction=><button key={direction} aria-pressed={(workspace.scrollDirection??'vertical')===direction} className={(workspace.scrollDirection??'vertical')===direction?'selected':''} onClick={()=>setWorkspace({...workspace,scrollDirection:direction})}>{direction==='vertical'?'竖向':'横向'}</button>)}</div></div></section>
           <section className="settings-panel"><h2>网格</h2><label className="settings-row"><div><strong>自动填补空位</strong><span>移除或移动后，依次补齐前面的空格。</span></div><input className="ios-switch" role="switch" aria-label="自动填补空位" type="checkbox" checked={workspace.autoFill !== false} onChange={e => setWorkspace({...workspace, autoFill:e.target.checked})}/></label></section>
           <section className="settings-panel"><h2>组合卡片</h2><label className="settings-row"><div><strong>显示百分比</strong><span>作为组合的默认设置，可在组合内单独调整。</span></div><input className="ios-switch" role="switch" aria-label="组合卡片显示百分比" type="checkbox" checked={workspace.groupValues!==false} onChange={event=>setWorkspace({...workspace,groupValues:event.target.checked})}/></label></section>
-          <section className="settings-panel"><h2>已安装组件</h2><div className="settings-row"><strong>{workspace.components.length} 个组件</strong><button className="button secondary" onClick={() => selectView('components')}>管理组件</button></div></section>
+          <section className="settings-panel"><h2>已安装组件</h2><div className="settings-row"><strong>{installedComponents.length} 个组件</strong><button className="button secondary manage-components" onClick={() => selectView('components')}>管理组件</button></div></section>
           <section className="settings-panel"><h2>连接</h2><p className="form-hint">{workspace.connections?.length ?? 0} 个连接 · {workspace.connections?.filter(c=>c.reconnect).length ?? 0} 个等待重连</p>{workspace.connections?.map(connection=>{const instance=workspace.instances.find(i=>i.connectionIds?.includes(connection.id));const card=workspace.cards.find(c=>c.instanceId===instance?.id);return <div className="settings-row" key={connection.id}><div><strong>{connection.label}</strong><span>{connection.kind==='relay'?'设备中继':'直接连接'} · {connection.reconnect?'等待重连':connection.method} · 优先级 {connection.priority}</span></div>{card&&<button className="button secondary" onClick={()=>editCard(card)}>管理连接</button>}</div>;})}</section>
           <AgentSettings/>
           <section className="settings-panel"><h2>数据迁移</h2><div className="settings-row"><strong>导出工作区</strong><button className="button secondary" onClick={() => openExport()}><FileOutput size={17}/>导出</button></div><div className="settings-row"><strong>导入工作区 / 卡片</strong><button className="button secondary" onClick={() => setImportModal(true)}><FileInput size={17}/>导入</button></div><div className="settings-row"><strong>示例卡片</strong>{demoIds.length ? <button className="button secondary" onClick={() => deleteCards(demoIds, '已移除示例卡片。')}>移除示例</button> : <button className="button secondary" onClick={addExamples}>查看示例</button>}</div></section>
           <section className="settings-panel danger-panel"><h2>危险操作</h2><div className="settings-row"><div><strong>创建空工作区</strong><span>清空卡片和连接，保留已安装组件。</span></div><button className="button secondary danger" onClick={() => setConfirmReset(true)}>清空</button></div></section>
-          <section className="settings-panel"><h2>开发者</h2><p className="form-hint">Progress v0.6.5 · 工作区格式 progress/workspace/v1 · {workspace.folders?.length ?? 1} 个文件夹，{workspace.instances.length} 个实例。数据源与采样时间可在卡片的数据详情中查看。</p></section>
-          <details className="advanced-details about-app"><summary>关于 Progress</summary><p>v0.6.4 · 数据保存在当前设备。网络数据在应用可见时刷新。</p></details>
+          <details className="advanced-details about-app">
+            <summary>关于 Progress</summary>
+            <p>v0.6.5 · 数据保存在当前设备。网络数据在应用可见时刷新。</p>
+            <p>工作区格式 progress/workspace/v1 · {workspace.folders?.length ?? 1} 个文件夹，{workspace.instances.length} 个实例。数据源与采样时间可在卡片的数据详情中查看。</p>
+          </details>
+          <a className="art-credits" href="/xigua-art/credits.html" target="_blank" rel="noreferrer">壁纸与字体署名 ↗</a>
         </div>}
       </div>
     </main>
@@ -270,7 +342,7 @@ export function App({ initialWorkspace, storageError }: { initialWorkspace: Work
     }}><span><FileInput size={29}/></span><strong>选择文件或拖入文件</strong><small>.progressmod · .progress · .progresspack</small></button></div></Modal>}
     {editor&&!editor.card&&editorSurface}
     <OperationLayer open={!!operationCard} source={`[data-operation-source="${operationCard?.id??''}"]`} mode={details?'detail':'config'}>
-      <MotionContent stage={details?'detail':'config'}>{details?detailSurface:editorSurface}</MotionContent>
+      <MotionContent stage={details ? 0 : 1}>{details?detailSurface:editorSurface}</MotionContent>
     </OperationLayer>
     <OperationLayer open={!!activeGroup} source={`[data-operation-source="${activeGroup?.cardIds[0]??''}"]`} mode="detail" onClosed={()=>{pendingGroup.current?.();pendingGroup.current=null;}}>
       {activeGroup&&<GroupDetails key={activeGroup.id} group={activeGroup} workspace={workspace} snapshots={data} now={now} online={online} onClose={()=>setGroupId(null)} onSave={(name,style,simple)=>{setWorkspace(current=>({...current,cardGroups:current.cardGroups?.map(g=>g.id===activeGroup.id?{...g,name,style,simple}:g)}));setGroupId(null);notify('已保存组合。');}} onDissolve={()=>leaveGroup(()=>{setWorkspace(current=>compactFolder(dissolveGroup(current,activeGroup.id)));notify('组合已解散，成员卡片已保留。');})} onMember={card=>leaveGroup(()=>setDetailCard(card.id))} onEditMember={card=>leaveGroup(()=>editCard(card))}/>}
@@ -286,7 +358,7 @@ export function App({ initialWorkspace, storageError }: { initialWorkspace: Work
       setFolderEditor(null);
     }} onExport={id => {setFolderEditor(null);openExport(workspace.cards.filter(c => c.folderId === id).map(c => c.id));}}/>}
     {movingCard && <Modal title="移至文件夹" onClose={() => setMovingCard(null)}><div className="preset-list">{workspace.folders?.filter(f => f.id !== movingCard.folderId).map(folder => <button key={folder.id} onClick={() => {let next=moveCard(workspace,movingCard.id,folder.id); next=compactFolder(next);setWorkspace(next);setMovingCard(null);notify(`已移至 ${folder.name}。`);}}><Folder size={20} style={{color:folder.color}}/>{folder.name}</button>)}</div></Modal>}
-    {toast && <div className={`toast ${toast.error ? 'error-toast' : ''}`} role={toast.error ? 'alert' : 'status'}>{toast.error ? <AlertCircle size={18}/> : <Check size={18}/>}<span>{toast.message}</span>{toast.undo && <button className="toast-undo" onClick={toast.undo}>撤销</button>}<button aria-label="关闭提示" onClick={() => setToast(null)}><X size={16}/></button></div>}
+    {toast && <div inert={mobileSidebar} className={`toast ${toast.error ? 'error-toast' : ''}`} role={toast.error ? 'alert' : 'status'}>{toast.error ? <AlertCircle size={18}/> : <Check size={18}/>}<span>{toast.message}</span>{toast.undo && <button className="toast-undo" onClick={toast.undo}>撤销</button>}<button aria-label="关闭提示" onClick={() => setToast(null)}><X size={16}/></button></div>}
   </div>;
 }
 
@@ -411,7 +483,7 @@ function EditorDialog({ editor, workspace, now, initialMetrics, onClose, onSave,
   }
   return <Modal title={appearance ? '卡片外观' : instance ? '编辑配置' : component.manifest.name} subtitle={instance ? instance.name : undefined} onClose={onClose} wide dirtyKey={JSON.stringify({name,title,config,renderer,color,display,displayPreferences,fillDirection,ringCenter,layoutVariant,networkConsent,backgroundCollection,interval,selected})}>
     <div className="editor-body">
-      {!appearance && <div className="editor-steps"><span className={step === 0 ? 'active' : ''}><i>1</i>配置</span><span className="step-line"/><span className={step === 1 ? 'active' : ''}><i>2</i>预览与添加</span></div>}
+      {!appearance && <div className="editor-steps"><span className={step === 0 ? 'active' : ''}><i>1</i>配置</span><span className="step-line"/><span className={step === 1 ? 'active' : ''}><i>2</i>{instance ? '预览与保存' : '预览与添加'}</span></div>}
       <MotionContent stage={step}>{step === 0 ? <><label className="field"><span>名称<i className="required-dot"/></span><input data-autofocus="" value={name} maxLength={100} onChange={event => { setName(event.target.value); setErrors([]); }}/></label>
         <SchemaForm schema={component.configSchema} component={component} config={config} onChange={next => { setConfig(next); setErrors([]); }}/>
         {component.manifest.runtime.type === 'http' && <label className="field"><span>刷新间隔（秒）</span><input type="number" min={5} max={86400} step={1} value={Number.isFinite(interval) ? interval : ''} onChange={event => { setIntervalValue(event.target.value ? Number(event.target.value) : NaN); setErrors([]); }} onBlur={() => { if (!Number.isInteger(interval) || interval < 5 || interval > 86400) setErrors(['刷新间隔需要为 5–86400 秒的整数。']); }}/></label>}

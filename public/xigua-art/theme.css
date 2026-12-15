@@ -1,0 +1,34 @@
+@import url("./noto/font.css");
+/* Inter 4 · Latin variable; see Inter-OFL.txt. Chinese uses our local Noto SC shards. */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(./inter-latin.woff2) format('woff2');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
+:root { --xigua-art-opacity: .33; }
+.xigua-wallpaper {
+  position: fixed; inset: 0; z-index: -1; display: block;
+  width: 100%; height: 100%; max-width: none;
+  object-fit: cover; pointer-events: none; user-select: none;
+  opacity: var(--xigua-art-opacity);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .xigua-wallpaper {
+    animation: xigua-reveal var(--xigua-motion-wallpaper, 450ms) var(--xigua-ease-out, ease-out);
+    transition: opacity var(--xigua-motion-panel, 280ms) ease;
+  }
+  @keyframes xigua-reveal { from { opacity: 0; } }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active), print {
+  img.xigua-wallpaper { display: none; }
+}
+.xigua-credit-row { text-align: center; padding: 12px 0 max(16px, env(safe-area-inset-bottom)); }
+.xigua-art-credit { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 16px;
+  border-radius: 999px; font: 500 13px/1.45 var(--xigua-font-sans); text-decoration: none;
+  color: light-dark(#27282a, #eceef2); background: light-dark(rgb(250 250 250 / 82%), rgb(15 16 18 / 80%)); }
+.xigua-art-credit:hover { text-decoration: underline; }
+@media print { .xigua-credit-row { display: none; } }

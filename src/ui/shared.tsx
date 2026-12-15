@@ -4,7 +4,6 @@ import { type Component, type Config, type ConfigSchema } from '../core/model';
 import { configErrors } from '../core/validation';
 import { useReducedMotion, useVeilMotion, EXIT_DURATION } from './motion';
 import { OperationContext, useOperation } from './OperationLayer';
-import { useContinuousSurface } from './geometry';
 
 import { icons } from './CardIcons';
 export { icons } from './CardIcons';
@@ -34,7 +33,6 @@ function OperationModal({title,accessibleTitle,subtitle,onClose,children,wide,di
 }
 function StandaloneModal({ title, accessibleTitle, subtitle, onClose, children, wide, dirtyKey, presentation, closeIcon, closeShared }:ModalProps) {
   const ref = useRef<HTMLDialogElement>(null);
-  useContinuousSurface(ref,24);
   const baseline = useRef(dirtyKey);
   const [discard, setDiscard] = useState(false);
   const [closing, setClosing] = useState(false), reduced = useReducedMotion(), closeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -49,7 +47,7 @@ function StandaloneModal({ title, accessibleTitle, subtitle, onClose, children, 
     const dialog = ref.current; dialog?.showModal(); dialog?.querySelector<HTMLElement>('[data-autofocus]')?.focus();
     return () => { clearTimeout(closeTimer.current); dialog?.close(); if (trigger?.isConnected) trigger.focus(); };
   }, []);
-  return <dialog ref={ref} aria-labelledby={headingId} aria-describedby={subtitle ? descriptionId : undefined} className={`modal continuous-surface ${wide ? 'wide' : ''} ${presentation ?? ''} ${closing ? 'is-leaving' : ''}`} onCancel={event => { event.preventDefault(); if (discard) setDiscard(false); else requestClose(); }} onClick={event => { if (presentation === 'spotlight' && event.target === ref.current) { const bounds = ref.current!.getBoundingClientRect(); if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) requestClose(); } }}
+  return <dialog ref={ref} aria-labelledby={headingId} aria-describedby={subtitle ? descriptionId : undefined} className={`modal ${wide ? 'wide' : ''} ${presentation ?? ''} ${closing ? 'is-leaving' : ''}`} onCancel={event => { event.preventDefault(); if (discard) setDiscard(false); else requestClose(); }} onClick={event => { if (presentation === 'spotlight' && event.target === ref.current) { const bounds = ref.current!.getBoundingClientRect(); if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) requestClose(); } }}
     onClickCapture={event => { const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button'); if (!button || bypass.current || discard) return;
       if (button.textContent?.trim() === '取消') { event.preventDefault(); event.stopPropagation(); requestClose(); return; }
       if (dirtyKey === undefined || dirtyKey === baseline.current) return;
