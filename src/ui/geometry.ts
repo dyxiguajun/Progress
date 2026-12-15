@@ -21,7 +21,9 @@ export function applyContinuousGeometry(element: HTMLElement, radius: number) {
 }
 export function useContinuousSurface<T extends HTMLElement>(ref:RefObject<T|null>, radius=22,active=true) {
   useLayoutEffect(()=>{
-    const element=ref.current;if(!element||!active)return;
+    // Round Web surfaces use CSS, including dynamic radii for compact cards.
+    const element = ref.current;
+    if (!element || !active || document.documentElement.dataset.platform !== 'android') return;
     const update=()=>applyContinuousGeometry(element,radius);update();
     const observer=new ResizeObserver(update);observer.observe(element);return()=>observer.disconnect();
   },[ref,radius,active]);

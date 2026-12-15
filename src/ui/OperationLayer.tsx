@@ -24,7 +24,7 @@ function surfaceCorners(rect: SurfaceRect, radius: number, shape: string, clipPa
 function materialPaint(element: HTMLElement, rect: SurfaceRect) {
   const style = getComputedStyle(element);
   return {
-    ...surfaceCorners(rect, parseFloat(style.borderRadius), style.getPropertyValue('corner-shape') || 'squircle', style.clipPath),
+    ...surfaceCorners(rect, parseFloat(style.borderRadius), style.getPropertyValue('corner-shape') || (style.clipPath.startsWith('path(') ? 'squircle' : 'round'), style.clipPath),
     backgroundColor: style.backgroundColor,
     borderColor: style.borderColor,
   };
@@ -45,6 +45,7 @@ export function OperationLayer({open,source,kind='card',mode,children,onClosed}:
   const localClosing=useRef(false);
   const sharedMotion = useRef(false);
   const resizeMotion = useRef<Animation | null>(null);
+  const squircle = document.documentElement.dataset.platform === 'android';
   const targetRadius = kind === 'add' ? 18 : 24;
   function clearMotion() {
     clearTimeout(timer.current);generation.current++;
@@ -66,19 +67,22 @@ export function OperationLayer({open,source,kind='card',mode,children,onClosed}:
     closed.current?.();
   }
   function localClose() {
-    if(localClosing.current)return;
-    localClosing.current=true;
-    const node=shell.current!,backdrop=veil.current!,style=getComputedStyle(backdrop);
+    // A source may resize after its dialog closed but before the passive cleanup.
+    const node = shell.current, backdrop = veil.current;
+    if (localClosing.current || !sharedMotion.current || openRef.current || !node || !backdrop) return;
+    localClosing.current = true;
+    const style = getComputedStyle(backdrop);
     const from={opacity:style.opacity,backdropFilter:style.backdropFilter}, rect=rectOf(node);
     const opacity=getComputedStyle(node).opacity;
     const paint = materialPaint(material.current!, rect);
     clearMotion();
     const token=generation.current;
     place(rect);
+    if (reduced) { finishClose(); return; }
     animate(material.current!, [paint, paint], 120);
     backdrop.style.opacity='0';backdrop.style.backdropFilter='blur(0px)';
-    animate(backdrop,[reduced?{opacity:from.opacity}:from,{opacity:0,...(!reduced&&{backdropFilter:'blur(0px)'})}],120);
-    animate(node,reduced?[{opacity},{opacity:0}]:[{opacity,transform:'none'},{opacity:0,transform:'scale(.97)'}],120);
+    animate(backdrop, [from, {opacity:0, backdropFilter:'blur(0px)'}], 120);
+    animate(node,[{opacity,transform:'none'},{opacity:0,transform:'scale(.97)'}],120);
     timer.current=setTimeout(()=>{if(token!==generation.current)return;clearMotion();finishClose();},120);
   }
   function naturalRect():SurfaceRect {
@@ -97,7 +101,7 @@ export function OperationLayer({open,source,kind='card',mode,children,onClosed}:
     const top=kind==='search'?viewTop+Math.min(96,Math.max(12,(viewHeight-height)/3)):kind==='add'&&sourceBounds?Math.max(viewTop+12,Math.min(sourceBounds.top,viewTop+viewHeight-height-12)):viewTop+Math.max(12,(viewHeight-height)/2);
     return {left,top,width,height};
   }
-  function place(rect:SurfaceRect){Object.assign(shell.current!.style,{...frameOf(rect),opacity:'1',transform:'none'});applyContinuousGeometry(material.current!,targetRadius);}
+  function place(rect:SurfaceRect){Object.assign(shell.current!.style,{...frameOf(rect),opacity:'1',transform:'none'});if(squircle)applyContinuousGeometry(material.current!,targetRadius);}
   function animate(node:HTMLElement,frames:Keyframe[],duration:number,delay=0){const a=node.animate(frames,{duration,delay,easing:motionTokens.easeOut,fill:'both'});animations.current.push(a);return a;}
   function localRect(bounds:SurfaceRect,frame:SurfaceRect):SurfaceRect {return {...bounds,left:bounds.left-frame.left-material.current!.clientLeft,top:bounds.top-frame.top-material.current!.clientTop};}
   function copyPaint(original:HTMLElement) {
@@ -180,7 +184,7 @@ export function OperationLayer({open,source,kind='card',mode,children,onClosed}:
     const sourceRect = canShare ? rectOf(sourceElement) : currentFrame;
     const from = entering && !interrupted ? sourceRect : currentFrame;
     const to = entering ? destination : sourceRect;
-    const duration = reduced ? 120 : entering ? motionTokens.sharedOpen : motionTokens.sharedClose;
+    const duration = reduced ? 0 : entering ? motionTokens.sharedOpen : motionTokens.sharedClose;
     const delay = !entering && kind === 'search' && !reduced && !interrupted ? motionTokens.contentCover : 0;
     place(entering ? destination : currentFrame);
 
@@ -202,15 +206,15 @@ export function OperationLayer({open,source,kind='card',mode,children,onClosed}:
       const sourceStyle = getComputedStyle(sourceElement), destinationStyle = getComputedStyle(content);
       const sourceRadius = Math.min(parseFloat(sourceStyle.borderRadius), sourceRect.width / 2, sourceRect.height / 2);
       const sourceCorners = surfaceCorners(sourceRect, sourceRadius, sourceStyle.getPropertyValue('corner-shape')
-        || (sourceStyle.clipPath.startsWith('path(') ? 'squircle' : 'round'), sourceStyle.clipPath);
-      const destinationCorners = surfaceCorners(destination, targetRadius, 'squircle');
+        || (squircle ? 'squircle' : 'round'), sourceStyle.clipPath);
+      const destinationCorners = surfaceCorners(destination, parseFloat(frameStyle.borderTopLeftRadius), squircle ? 'squircle' : 'round');
       const sourcePaint = { ...sourceCorners, backgroundColor: sourceStyle.backgroundColor, borderColor: parseFloat(sourceStyle.borderTopWidth) ? sourceStyle.borderColor : 'transparent' };
       const destinationPaint = { ...destinationCorners, backgroundColor: destinationStyle.backgroundColor, borderColor: destinationStyle.borderColor };
       animate(content, [entering && !interrupted ? sourcePaint : currentPaint, entering ? destinationPaint : sourcePaint], duration, delay);
 
       const restingShadow = sourceElement.closest('.grid-widget');
       const sourceShadow = kind === 'card' && restingShadow ? getComputedStyle(restingShadow).filter : 'drop-shadow(0px 0px 0px #142c3200)';
-      const destinationShadow = getComputedStyle(frame).filter;
+      const destinationShadow = frameStyle.filter;
       animate(frame, [{ ...frameOf(from), filter: entering && !interrupted ? sourceShadow : currentShadow },
         { ...frameOf(to), filter: entering ? destinationShadow : sourceShadow }], duration, delay);
 
@@ -270,11 +274,11 @@ export function OperationLayer({open,source,kind='card',mode,children,onClosed}:
   },[present,open]);
   useLayoutEffect(() => {
     const node = material.current;
-    if (!present || !node || CSS.supports('corner-shape', 'squircle')) return;
+    if (!squircle || !present || !node || CSS.supports('corner-shape', 'squircle')) return;
     const observer = new ResizeObserver(() => applyContinuousGeometry(node, targetRadius));
     observer.observe(node);
     return () => observer.disconnect();
-  }, [present, targetRadius]);
+  }, [present, targetRadius, squircle]);
   useLayoutEffect(()=>{if(present&&phase==='open')focusSurface();},[present,phase]);
   useLayoutEffect(()=>{
     if(!present||!open||!root.current?.open||previousMode.current===mode)return;
@@ -283,7 +287,7 @@ export function OperationLayer({open,source,kind='card',mode,children,onClosed}:
     clearMotion();setPhase('open');
     relayout(before,naturalRect());focusSurface();
   },[mode]);
-  useEffect(()=>{
+  useLayoutEffect(()=>{
     if(!present)return;
     let scheduled=0;
     const resize=()=>{cancelAnimationFrame(scheduled);scheduled=requestAnimationFrame(()=>{
@@ -305,7 +309,7 @@ export function OperationLayer({open,source,kind='card',mode,children,onClosed}:
     if(sourceElement)sourceObserver.observe(sourceElement);
     return()=>{observer.disconnect();sourceObserver.disconnect();window.removeEventListener('resize',resize);window.visualViewport?.removeEventListener('resize',resize);cancelAnimationFrame(scheduled);};
   },[present,phase,mode,reduced]);
-  useEffect(()=>()=>{clearMotion();releaseSource();root.current?.close();},[]);
+  useLayoutEffect(()=>()=>{clearMotion();releaseSource();root.current?.close();},[]);
   useEffect(()=>{if(!present||!reduced)return;if(phase==='closing')localClose();else {clearMotion();place(naturalRect());setPhase('open');focusSurface();}},[reduced]);
   if(!present)return null;
   return <dialog ref={root} className={`operation-root operation-${kind}`} data-phase={phase} aria-label={kind==='card'?'卡片操作':kind==='search'?'搜索卡片':'添加'} onCancel={event=>{event.preventDefault();document.dispatchEvent(new Event('progress:request-close'));}}>

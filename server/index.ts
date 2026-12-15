@@ -144,7 +144,10 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   if (accounts && path === '/' && req.method === 'GET') res.setHeader('X-Progress-Accounts', '1');
   if (!assets || (req.method !== 'GET' && req.method !== 'HEAD')) return error(res, 404, 'not_found');
   const asset = resolve(assets, '.' + (path === '/' ? '/index.html' : path));
-  const type = Object.hasOwn(types, extname(asset)) ? types[extname(asset)] : undefined;
+  // Keep other JSON and text files outside the public asset allowlist.
+  const type = path === '/xigua-art/catalogue.json' ? 'application/json; charset=utf-8'
+    : path === '/xigua-art/noto/OFL.txt' || path === '/xigua-art/Inter-OFL.txt' ? 'text/plain; charset=utf-8'
+    : Object.hasOwn(types, extname(asset)) ? types[extname(asset)] : undefined;
   if (!asset.startsWith(assets + sep) || !type || !/^\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_.-]+$/.test(path === '/' ? '/index.html' : path)) {
     return error(res, 404, 'not_found');
   }

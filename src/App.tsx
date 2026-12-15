@@ -2,7 +2,7 @@ import { ConnectionSettings } from './ui/ServerWorkspace';
 import {extensionAvailable,extensionRequest} from './core/extension';
 import {useLayoutProfile} from './hooks/useLayoutProfile';
 import {writeLayout} from './core/grid';
-import { lazy, Suspense, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { App as NativeApp } from '@capacitor/app';
 import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { AlertCircle, ArrowLeft, ArrowRight, CalendarDays, Check, FileArchive, FileInput, FileOutput, Grid2X2, LayoutDashboard, Layers3, Link2, Menu, Folder, Star, Briefcase, Heart, PanelLeftClose, Pencil, Minus, PaintRoller, Moon, ListOrdered, AlignHorizontalSpaceAround, Percent, ArrowUp, ArrowDown, Plus, RefreshCw, Search, Settings, X } from 'lucide-react';
@@ -30,6 +30,7 @@ import { componentDescription, componentName, isPreset } from './ui/componentCop
 import { Spotlight } from './ui/Spotlight';
 import { MI_HOME_CALLBACK, MI_HOME_COMPONENT, MI_HOME_PROVIDER } from './core/miHomeIds';
 import { MotionContent, usePageMotion, usePresence, useToolbarMotion } from './ui/motion';
+import { dashboard, navigate, type View } from './ui/navigation';
 import { OperationLayer } from './ui/OperationLayer';
 import { IconPicker } from './ui/IconPicker';
 import { FolderName } from './ui/FolderName';
@@ -48,7 +49,6 @@ const MiHomeDialog = lazy(() => import('./ui/MiHomeDialog').then(module => ({ de
 const LifecyclePanel = lazy(() => import('./ui/LifecyclePanel').then(module => ({ default: module.LifecyclePanel })));
 
 type Editor = { component: Component; instance?: Instance; card?: Card; appearance?: boolean; provider?: QuotaProvider };
-type View = 'dashboard' | 'components' | 'settings' | 'lifecycle';
 const androidDestinations = [
   { view: 'dashboard', label: '工作区', Icon: LayoutDashboard },
   { view: 'lifecycle', label: '控制面板', Icon: CalendarDays },
@@ -66,11 +66,12 @@ export function App({ initialWorkspace, storageError, initialUiStyle, hosted }: 
   const android = Capacitor.getPlatform() === 'android';
   const [uiStyle, setUiStyle] = useState(initialUiStyle);
   const [workspace, setWorkspace] = useState(initialWorkspace);
-  const [view, setView] = useState<View>('dashboard');
-  const pageMotion=usePageMotion(view);
+  const [page, setPage] = useState(dashboard);
+  const { view, parent } = page;
+  const pageMotion = usePageMotion(page, android);
   const sidebarSurface=useRef<HTMLElement>(null),settingsSurface=useRef<HTMLDivElement>(null);
-  useContinuousChildren(sidebarSurface,'.folder-main,.brand-mark');
-  useContinuousChildren(settingsSurface,'.settings-panel,.segmented,.segmented button',view==='settings');
+  useContinuousChildren(sidebarSurface,'.folder-main,.brand-mark', android);
+  useContinuousChildren(settingsSurface,'.settings-panel,.segmented,.segmented button',android && view==='settings');
   const [folderId, setFolderId] = useState(initialWorkspace.folders?.[0]?.id ?? 'default');
   const [collapsed, setCollapsed] = useState(false);
   const [folderEditor, setFolderEditor] = useState<string | null>(null);
@@ -108,6 +109,7 @@ export function App({ initialWorkspace, storageError, initialUiStyle, hosted }: 
   const pendingAdd=useRef<(()=>void)|null>(null),pendingSearch=useRef<(()=>void)|null>(null);
   const { data, now, online, refresh, receiveQuota, manualRefreshing } = useMetrics(workspace, hosted?.accountId);
   const sidebarPresence = usePresence(mobileSidebar);
+  const menuTrigger = useRef<HTMLButtonElement>(null);
   const toolbar = useToolbarMotion(layoutEditing);
   const doneRef = useRef<HTMLButtonElement>(null), toolbarFocus = useRef(false);
   useEffect(() => { if (toolbar.phase === 'editing' && toolbarFocus.current) doneRef.current?.focus(); else if (toolbar.phase === 'normal' && toolbarFocus.current) { document.querySelector<HTMLButtonElement>('.search-trigger')?.focus(); toolbarFocus.current = false; } }, [toolbar.phase]);
@@ -123,13 +125,20 @@ export function App({ initialWorkspace, storageError, initialUiStyle, hosted }: 
     return () => { current = false; };
   }, [workspace, persistEnabled, persist, !!hosted, persistRetry]);
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(null), toast.undo ? 10000 : 4500); return () => clearTimeout(timer); }, [toast]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = workspace.theme;
     if (android) {
       root.dataset.uiSystem = uiStyle;
       if (workspace.theme === 'system') delete root.dataset.uiMode;
       else root.dataset.uiMode = workspace.theme;
+    } else {
+      const bar = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+      const media = matchMedia('(prefers-color-scheme: dark)');
+      const sync = () => { if (bar) bar.content = getComputedStyle(root).backgroundColor; };
+      sync();
+      media.addEventListener('change', sync);
+      return () => media.removeEventListener('change', sync);
     }
   }, [android, uiStyle, workspace.theme]);
   useEffect(() => {
@@ -139,13 +148,53 @@ export function App({ initialWorkspace, storageError, initialUiStyle, hosted }: 
     void SystemBars.setStyle({ style: mode }).catch(() => {});
   }, [android, workspace.theme]);
   useEffect(() => { if (!workspace.folders?.some(f => f.id === folderId)) setFolderId(workspace.folders?.[0]?.id ?? 'default'); }, [workspace.folders, folderId]);
+  function selectView(next: View) {
+    const target = navigate(page, next, android);
+    pageMotion.capture(target);
+    setPage(target);
+    setMobileSidebar(false);
+    setLayoutEditing(false);
+    setLayoutCard(null);
+  }
+  useLayoutEffect(() => {
+    if (!mobileSidebar) return;
+    const small = matchMedia('(max-width: 680px)');
+    const resize = () => { if (!small.matches) setMobileSidebar(false); };
+    small.addEventListener('change', resize);
+    sidebarSurface.current?.querySelector<HTMLElement>('.sidebar-toggle, .folder-main')?.focus({ preventScroll: true });
+    return () => {
+      small.removeEventListener('change', resize);
+      const trigger = menuTrigger.current;
+      requestAnimationFrame(() => {
+        if (small.matches && trigger?.isConnected && !trigger.closest('[inert]')) trigger.focus({ preventScroll: true });
+      });
+    };
+  }, [mobileSidebar]);
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && !document.querySelector('dialog[open]')) { event.preventDefault(); setSearchOpen(true); }
-      if (event.key === 'Escape') { setAddMenu(false); setMobileSidebar(false); if (!document.querySelector('dialog[open]')) setFolderEditing(false); }
+      if (event.isComposing || event.defaultPrevented || document.querySelector('dialog[open]')) return;
+      if (mobileSidebar && event.key === 'Tab') {
+        const controls = sidebarSurface.current?.querySelectorAll<HTMLElement>('a[href], button:not(:disabled, [inert])');
+        if (!controls?.length) return;
+        const first = controls[0], last = controls[controls.length - 1];
+        if (event.target === (event.shiftKey ? first : last)) {
+          event.preventDefault();
+          (event.shiftKey ? last : first).focus();
+        }
+        return;
+      }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        if (!mobileSidebar) setSearchOpen(true);
+      }
+      if (event.key !== 'Escape') return;
+      if (mobileSidebar) setMobileSidebar(false);
+      else if (folderEditing) setFolderEditing(false);
+      else if (!android && view !== 'dashboard' && event.target instanceof Element && !event.target.closest('input, select, textarea, [role=menu]')) selectView(parent);
     };
-    document.addEventListener('keydown', keydown); return () => document.removeEventListener('keydown', keydown);
-  }, []);
+    document.addEventListener('keydown', keydown);
+    return () => document.removeEventListener('keydown', keydown);
+  }, [page, mobileSidebar, folderEditing, android]);
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
     const listener = NativeApp.addListener('backButton', () => {
@@ -155,11 +204,10 @@ export function App({ initialWorkspace, storageError, initialUiStyle, hosted }: 
       else if (confirmReset) setConfirmReset(false); else if (mobileSidebar) setMobileSidebar(false); else if (addMenu) setAddMenu(false);
       else if (gridController.current?.dismiss()) { /* Active gesture or context menu consumed Back. */ }
       else if (layoutEditing) setLayoutEditing(false);
-      else if (searchOpen) setSearchOpen(false); else if (folderEditing) setFolderEditing(false); else if (view !== 'dashboard') setView('dashboard'); else void NativeApp.minimizeApp();
+      else if (searchOpen) setSearchOpen(false); else if (folderEditing) setFolderEditing(false); else if (view !== 'dashboard') selectView('dashboard'); else void NativeApp.minimizeApp();
     });
     return () => { void listener.then(handle => handle.remove()); };
   }, [exportSelection, detailCard, editor, presetModal, importModal, incoming, confirmReset, mobileSidebar, addMenu, searchOpen, folderEditing, view, layoutEditing]);
-  const selectView = (next: View) => { pageMotion.capture(next); setView(next); setMobileSidebar(false); setLayoutEditing(false); setLayoutCard(null); };
   const editLayout = (value: boolean) => { toolbarFocus.current = !!document.activeElement?.closest('.topbar-actions,.search-trigger'); setLayoutEditing(value); setAddMenu(false); if (value) setSearchOpen(false); else setLayoutCard(null); };
   const editCard = (card: Card) => { setFocusedCard(null); const instance = workspace.instances.find(i => i.id === card.instanceId)!; const component = workspace.components.find(c => c.manifest.id === instance.componentId)!; setEditor({ component, instance, card,provider:component.manifest.quotaProvider }); };
   const duplicateCard = (card: Card) => {
@@ -184,7 +232,7 @@ export function App({ initialWorkspace, storageError, initialUiStyle, hosted }: 
     setToast({ message, undo: () => { setWorkspace(current => restoreCards(current, before, ids)); setToast({ message: '已撤销删除。' }); } });
   }
   function addExamples() {
-    try { const examples=demoWorkspace(); examples.folders=workspace.folders; examples.cards=examples.cards.map(c=>({...c,folderId,id:workspace.cards.some(existing=>existing.id===c.id&&existing.folderId!==folderId)?uid():c.id})); setWorkspace(migrateFolders(mergeWorkspace(workspace, examples, 'skip'))); setView('dashboard'); notify('已添加示例。'); }
+    try { const examples=demoWorkspace(); examples.folders=workspace.folders; examples.cards=examples.cards.map(c=>({...c,folderId,id:workspace.cards.some(existing=>existing.id===c.id&&existing.folderId!==folderId)?uid():c.id})); setWorkspace(migrateFolders(mergeWorkspace(workspace, examples, 'skip'))); selectView('dashboard'); notify('已添加示例。'); }
     catch (error) { notify((error as Error).message, true); }
   }
   async function readFile(event: ChangeEvent<HTMLInputElement>) {
@@ -242,8 +290,9 @@ export function App({ initialWorkspace, storageError, initialUiStyle, hosted }: 
     return <CardDetails card={details} instance={instance} component={component} snapshot={data[instance.id]} now={now} online={online} onClose={()=>setDetailCard(null)} onEdit={()=>{setDetailCard(null);setEditor({component,instance,card:details,provider:component.manifest.quotaProvider});}} onChangeCard={change=>setWorkspace(current=>({...current,cards:current.cards.map(card=>card.id===details.id?{...card,...change}:card)}))} onRetry={()=>refresh(instance.id)}/>;
   })();
   return <div className={`app-shell ${collapsed ? 'sidebar-collapsed' : ''}`}>
-    {sidebarPresence.present && <button className={`sidebar-shade ${sidebarPresence.closing ? 'is-leaving' : ''}`} aria-label="关闭导航" onClick={() => setMobileSidebar(false)}/>}
-    <aside ref={sidebarSurface} className={`sidebar ${mobileSidebar ? 'is-open' : ''} ${folderEditing ? 'is-folder-editing' : ''}`}>
+    {sidebarPresence.present && <button className={`sidebar-shade ${sidebarPresence.closing ? 'is-leaving' : ''}`} aria-label="关闭导航" tabIndex={-1} onClick={() => setMobileSidebar(false)}/>}
+    <aside id="workspace-drawer" ref={sidebarSurface} aria-label="文件夹导航"
+      role={mobileSidebar ? 'dialog' : undefined} aria-modal={mobileSidebar || undefined} className={`sidebar ${mobileSidebar ? 'is-open' : ''} ${folderEditing ? 'is-folder-editing' : ''}`}>
       <div className="brand-row"><a className="brand" href="#" onClick={event => { event.preventDefault(); selectView('dashboard'); }}><div className="brand-mark"><i/><i/><i/></div><strong>{android && mobileSidebar ? '文件夹' : '进度'}</strong></a>
         {!folderEditing && <button className="sidebar-toggle icon-button" aria-label={mobileSidebar ? '关闭文件夹' : collapsed ? '展开侧栏' : '收起侧栏'} onClick={() => mobileSidebar ? setMobileSidebar(false) : setCollapsed(!collapsed)}>{android && mobileSidebar ? <X size={20}/> : <PanelLeftClose size={20}/>}</button>}</div>
       <nav aria-label="文件夹">{workspace.folders?.map(folder => { const Icon = {folder:Folder,star:Star,briefcase:Briefcase,heart:Heart}[folder.icon]; return <div className="folder-nav-row" key={folder.id}>
@@ -257,9 +306,9 @@ export function App({ initialWorkspace, storageError, initialUiStyle, hosted }: 
       </button></div>}</nav>
       <div className="sidebar-footer">{folderEditing && <button className="text-button" aria-label="新建文件夹" onClick={() => {setRemovingFolder(null);setFolderEditor('new');}}><Plus size={20}/><span>新建</span></button>}{<button inert={collapsed&&!folderEditing&&!mobileSidebar} className={folderEditing ? 'text-button folder-edit-toggle' : 'icon-button folder-edit-toggle'} aria-label={folderEditing ? '完成文件夹编辑' : '编辑文件夹'} onClick={() => {setFolderEditing(!folderEditing); if (!folderEditing) setCollapsed(false);}}>{folderEditing ? <Check size={20}/> : <Pencil size={18}/>}{folderEditing && <span>完成</span>}</button>}</div>
     </aside>
-    <main ref={pageMotion.ref} className="main">
+    <main ref={pageMotion.ref} className="main" inert={mobileSidebar} data-direction={page.direction}>
       <header className={`topbar toolbar-${toolbar.phase}${view === 'dashboard' ? '' : ' management-topbar'}`}>
-        <div className="breadcrumb">{view !== 'dashboard' ? <button className="icon-button management-back" aria-label="返回工作区" onClick={() => selectView('dashboard')}><ArrowLeft size={20}/></button> : <button className="icon-button mobile-menu" aria-label="打开文件夹" onClick={() => setMobileSidebar(true)}><Menu size={20}/></button>}{view==='dashboard'&&currentFolder&&(()=>{const Icon={folder:Folder,star:Star,briefcase:Briefcase,heart:Heart}[currentFolder.icon];return <Icon className="breadcrumb-icon" size={20} style={{color:currentFolder.color}}/>;})()}<h1 className={android ? 'ui-title' : undefined}>{title}</h1></div>
+        <div className="breadcrumb">{view !== 'dashboard' ? <button className="icon-button management-back" aria-label={parent === 'settings' ? '返回设置' : '返回工作区'} onClick={() => selectView(parent)}><ArrowLeft size={20}/></button> : <button className="icon-button mobile-menu" ref={menuTrigger} aria-label="打开文件夹" aria-controls="workspace-drawer" aria-expanded={mobileSidebar} onClick={() => setMobileSidebar(true)}><Menu size={20}/></button>}{view==='dashboard'&&currentFolder&&(()=>{const Icon={folder:Folder,star:Star,briefcase:Briefcase,heart:Heart}[currentFolder.icon];return <Icon className="breadcrumb-icon" size={20} style={{color:currentFolder.color}}/>;})()}<h1 className={android ? 'ui-title' : undefined}>{title}</h1></div>
         {view === 'dashboard' && <>
           <div className="toolbar-search" inert={!toolbar.normal || layoutEditing}>
             {toolbar.normal && <button className="search-trigger toolbar-control" aria-label="搜索卡片" title="搜索所有卡片（⌘K / Ctrl+K）" onClick={() => setSearchOpen(true)}><span data-shared="search-icon"><Search size={20}/></span><span data-shared="search-input">搜索…</span><kbd>⌘K</kbd></button>}
@@ -340,7 +389,7 @@ export function App({ initialWorkspace, storageError, initialUiStyle, hosted }: 
             <SettingsGroup title="组件">
               <PreferenceAction Icon={Layers3} title="管理组件" onClick={() => selectView('components')}/>
             </SettingsGroup>
-          ) : (<section className="settings-panel"><h2>已安装组件</h2><div className="settings-row"><strong>{installedComponents.length} 个组件</strong><button className="button secondary" onClick={() => selectView('components')}>管理组件</button></div></section>)}
+          ) : (<section className="settings-panel"><h2>已安装组件</h2><div className="settings-row"><strong>{installedComponents.length} 个组件</strong><button className="button secondary manage-components" onClick={() => selectView('components')}>管理组件</button></div></section>)}
           <section className="settings-panel"><h2>连接</h2>{miHomeConnections.length ? miHomeConnections.map((connection, index) => <div className="settings-row" key={connection.id}>
             <strong>米家设备{miHomeConnections.length > 1 ? ` · 连接 ${index + 1}` : ''}</strong>
             <button type="button" className="button secondary" onClick={() => setMiHome({connectionId:connection.id})}>管理米家</button>
@@ -355,7 +404,8 @@ export function App({ initialWorkspace, storageError, initialUiStyle, hosted }: 
             </SettingsGroup>
           ) : (<section className="settings-panel"><h2>数据迁移</h2><div className="settings-row"><strong>导出工作区</strong><button className="button secondary" onClick={() => openExport()}><FileOutput size={17}/>导出</button></div><div className="settings-row"><strong>导入工作区 / 卡片</strong><button className="button secondary" onClick={() => setImportModal(true)}><FileInput size={17}/>导入</button></div><div className="settings-row"><strong>示例卡片</strong>{demoIds.length ? <button className="button secondary" onClick={() => deleteCards(demoIds, '已移除示例卡片。')}>移除示例</button> : <button className="button secondary" onClick={addExamples}>查看示例</button>}</div></section>)}
           <section className="settings-panel danger-panel"><h2>危险操作</h2><div className="settings-row"><div><strong>创建空工作区</strong><span>清空卡片和连接，保留已安装组件。</span></div><button className="button secondary danger" onClick={() => setConfirmReset(true)}>清空</button></div></section>
-          <details className="advanced-details about-app"><summary>关于 Progress</summary><p>v0.6.5 · 数据保存在当前设备。</p><p>工作区格式 progress/workspace/v1 · {workspace.folders?.length ?? 1} 个文件夹，{workspace.instances.length} 个实例。</p></details>
+          <details className="advanced-details about-app"><summary>关于 Progress</summary><p>v0.6.5 · {hosted ? '工作区同步至当前账号。' : '数据保存在当前设备。'}</p><p>工作区格式 progress/workspace/v1 · {workspace.folders?.length ?? 1} 个文件夹，{workspace.instances.length} 个实例。</p></details>
+          {!android && <a className="art-credits" href="/xigua-art/credits.html" target="_blank" rel="noreferrer">壁纸与字体署名 ↗</a>}
         </div>}
       </div>
     </main>
@@ -397,7 +447,7 @@ export function App({ initialWorkspace, storageError, initialUiStyle, hosted }: 
     }}><span><FileInput size={29}/></span><strong>选择文件或拖入文件</strong><small>.progressmod · .progress · .progresspack</small></button></div></Modal>}
     {editor&&!editor.card&&editorSurface}
     <OperationLayer open={!!operationCard} source={`[data-operation-source="${operationCard?.id??''}"]`} mode={details?'detail':'config'}>
-      <MotionContent stage={details?'detail':'config'}>{details?detailSurface:editorSurface}</MotionContent>
+      <MotionContent stage={details ? 0 : 1}>{details?detailSurface:editorSurface}</MotionContent>
     </OperationLayer>
     <OperationLayer open={!!activeGroup} source={`[data-operation-source="${activeGroup?.cardIds[0]??''}"]`} mode="detail" onClosed={()=>{pendingGroup.current?.();pendingGroup.current=null;}}>
       {activeGroup&&<GroupDetails key={activeGroup.id} group={activeGroup} workspace={workspace} snapshots={data} now={now} online={online} onClose={()=>setGroupId(null)} onSave={(name,style,simple)=>{setWorkspace(current=>({...current,cardGroups:current.cardGroups?.map(g=>g.id===activeGroup.id?{...g,name,style,simple}:g)}));setGroupId(null);notify('已保存组合。');}} onDissolve={()=>leaveGroup(()=>{setWorkspace(current=>compactFolder(dissolveGroup(current,activeGroup.id)));notify('组合已解散，成员卡片已保留。');})} onMember={card=>leaveGroup(()=>setDetailCard(card.id))} onEditMember={card=>leaveGroup(()=>editCard(card))}/>}
@@ -413,7 +463,7 @@ export function App({ initialWorkspace, storageError, initialUiStyle, hosted }: 
       setFolderEditor(null);
     }} onExport={id => {setFolderEditor(null);openExport(workspace.cards.filter(c => c.folderId === id).map(c => c.id));}}/>}
     {movingCard && <Modal title="移至文件夹" onClose={() => setMovingCard(null)}><div className="preset-list">{workspace.folders?.filter(f => f.id !== movingCard.folderId).map(folder => <button key={folder.id} onClick={() => {let next=moveCard(workspace,movingCard.id,folder.id); next=compactFolder(next);setWorkspace(next);setMovingCard(null);notify(`已移至 ${folder.name}。`);}}><Folder size={20} style={{color:folder.color}}/>{folder.name}</button>)}</div></Modal>}
-    {toast && <div className={`toast ${toast.error ? 'error-toast' : ''}`} role={toast.error ? 'alert' : 'status'}>{toast.error ? <AlertCircle size={18}/> : <Check size={18}/>}<span>{toast.message}</span>{toast.undo && <button className="toast-undo" onClick={toast.undo}>撤销</button>}<button aria-label="关闭提示" onClick={() => setToast(null)}><X size={16}/></button></div>}
+    {toast && <div inert={mobileSidebar} className={`toast ${toast.error ? 'error-toast' : ''}`} role={toast.error ? 'alert' : 'status'}>{toast.error ? <AlertCircle size={18}/> : <Check size={18}/>}<span>{toast.message}</span>{toast.undo && <button className="toast-undo" onClick={toast.undo}>撤销</button>}<button aria-label="关闭提示" onClick={() => setToast(null)}><X size={16}/></button></div>}
   </div>;
 }
 
@@ -544,7 +594,7 @@ function EditorDialog({ editor, workspace, now, initialMetrics, onClose, onSave,
   }
   return <Modal title={appearance ? '卡片外观' : instance ? '编辑配置' : component.manifest.name} subtitle={instance ? instance.name : undefined} onClose={onClose} wide dirtyKey={JSON.stringify({name,title,config,renderer,color,display,displayPreferences,fillDirection,ringCenter,layoutVariant,networkConsent,backgroundCollection,interval,selected})}>
     <div className="editor-body">
-      {!appearance && <div className="editor-steps"><span className={step === 0 ? 'active' : ''}><i>1</i>配置</span><span className="step-line"/><span className={step === 1 ? 'active' : ''}><i>2</i>预览与添加</span></div>}
+      {!appearance && <div className="editor-steps"><span className={step === 0 ? 'active' : ''}><i>1</i>配置</span><span className="step-line"/><span className={step === 1 ? 'active' : ''}><i>2</i>{instance ? '预览与保存' : '预览与添加'}</span></div>}
       <MotionContent stage={step}>{step === 0 ? <><label className="field"><span>名称<i className="required-dot"/></span><input data-autofocus="" value={name} maxLength={100} onChange={event => { setName(event.target.value); setErrors([]); }}/></label>
         {miHome && card?.metricId === 'energy-cost' && typeof config.costSource === 'string' && <label className="field"><span>电价（元/kWh）</span>
           <input type="number" inputMode="decimal" min={0} step="any" required value={typeof config.rate === 'number' && Number.isFinite(config.rate) ? config.rate : ''} onChange={event => {
