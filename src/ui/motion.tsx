@@ -74,7 +74,7 @@ export function usePageMotion(page: Page, android: boolean) {
     if (!android) {
       window.scrollTo(0, back && page.view === 'settings' ? settingsScroll.current : 0);
       const target = ref.current?.querySelector<HTMLElement>(entryFocus(from, page));
-      const fallback = document.querySelector<HTMLElement>('.lifecycle-nav .folder-main');
+      const fallback = document.querySelector<HTMLElement>(from === 'settings' ? '.sidebar-settings' : '.lifecycle-nav .folder-main');
       (target?.getClientRects().length ? target : fallback)?.focus({ preventScroll: true });
     }
     if (reduced || !content) return;

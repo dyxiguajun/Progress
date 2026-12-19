@@ -6,6 +6,8 @@ for (const entry of items) {
   const source = document.createElement("a");
   source.href = entry.work;
   const image = new Image();
+  image.loading = 'lazy';
+  image.decoding = 'async';
   image.src = `./${entry.key}.webp`;
   image.alt = "";
   const label = document.createElement("span");

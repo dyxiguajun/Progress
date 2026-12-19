@@ -1,5 +1,5 @@
 import {syncBackground} from '../core/extension';
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { refreshInterval, type Workspace } from "../core/model";
 import {
   DataSourceError,
@@ -34,48 +34,48 @@ export function useMetrics(workspace: Workspace, owner = 'local') {
   const retry = useRef<(id?: string, manual?: boolean) => void>(() => {});
   const [now, setNow] = useState(Date.now());
   const [online, setOnline] = useState(navigator.onLine);
-  const sources = workspace.instances.filter(
-    (instance) =>
-      workspace.components.find(
-        (c) => c.manifest.id === instance.componentId,
-      ) &&
-      ["http", "codex_usage", "provider_quota", "mi_home"].includes(
-        workspace.components.find(
-          (c) => c.manifest.id === instance.componentId,
-        )!.manifest.runtime.type,
-      ),
-  );
-  const sourceKey = JSON.stringify({
+  // A display tick or a toolbar change must not clone every local metric or
+  // serialize all remote source settings. Layout-only edits share these arrays.
+  const { sources, components, local, poll, tick } = useMemo(() => {
+    const components = new Map(workspace.components.map(c => [c.manifest.id, c]));
+    const sources: Workspace["instances"] = [];
+    const local: Record<string, Snapshot> = {};
+    let fast = false, timed = false;
+    for (const instance of workspace.instances) {
+      const component = components.get(instance.componentId)!;
+      const type = component.manifest.runtime.type;
+      if (["http", "codex_usage", "provider_quota", "mi_home"].includes(type)) {
+        sources.push(instance);
+        fast ||= type === "http" || type === "mi_home";
+      } else {
+        local[instance.id] = { metrics: localMetrics(component, instance) };
+        timed ||= type === "time_range";
+      }
+    }
+    const poll = !sources.length ? 0 : fast ? 1000 : 30000;
+    const tick = workspace.components.some(c => c.metrics?.some(m => m.observed_at))
+      ? 1000 : poll || (timed ? 30000 : 0);
+    return { sources, components, local, poll, tick };
+  }, [workspace.components, workspace.instances]);
+  const sourceKey = useMemo(() => JSON.stringify({
     owner,
-    sources: sources.map((instance) => ({
-      instance,
-      component: workspace.components.find(
-        (c) => c.manifest.id === instance.componentId,
-      ),
-    })),
+    sources: sources.map(instance => ({ instance, component: components.get(instance.componentId) })),
     connections: workspace.connections,
-  });
-  const tick =
-    sources.some(
-      (i) =>
-        ["http", "mi_home"].includes(workspace.components.find((c) => c.manifest.id === i.componentId)!.manifest.runtime.type),
-    ) || workspace.components.some((c) => c.metrics?.some((m) => m.observed_at))
-      ? 1000
-      : sources.length ||
-          workspace.instances.some(
-            (i) =>
-              workspace.components.find((c) => c.manifest.id === i.componentId)
-                ?.manifest.runtime.type === "time_range",
-          )
-        ? 30000
-        : 0;
+  }), [owner, sources, components, workspace.connections]);
   useEffect(() => {
     setNow(Date.now());
     if (!tick) return;
-    const timer = setInterval(() => {
-      if (!document.hidden) setNow(Date.now());
-    }, tick);
-    return () => clearInterval(timer);
+    let clock: number | undefined;
+    const sync = () => {
+      window.clearInterval(clock);
+      if (!document.hidden) clock = window.setInterval(() => setNow(Date.now()), tick);
+    };
+    sync();
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      window.clearInterval(clock);
+      document.removeEventListener("visibilitychange", sync);
+    };
   }, [tick]);
   useEffect(() => {
     let stopped = false;
@@ -140,9 +140,7 @@ export function useMetrics(workspace: Workspace, owner = 'local') {
     function update(id?: string) {
       if (document.hidden || stopped) return;
       for (const instance of sources) {
-        const component = workspace.components.find(
-          (c) => c.manifest.id === instance.componentId,
-        )!;
+        const component = components.get(instance.componentId)!;
         const codex = ["codex_usage", "provider_quota"].includes(
           component.manifest.runtime.type,
         );
@@ -298,21 +296,16 @@ export function useMetrics(workspace: Workspace, owner = 'local') {
               refresh(instance.id);
         })
       : () => {};
-    const timer = sources.length
-      ? setInterval(
-          () => update(),
-          sources.some(
-            (i) =>
-              ["http", "mi_home"].includes(workspace.components.find((c) => c.manifest.id === i.componentId)!.manifest.runtime.type),
-          )
-            ? 1000
-            : 30000,
-        )
-      : undefined;
+    let timer: number | undefined;
+    const startPolling = () => {
+      if (poll && !document.hidden) timer = window.setInterval(() => update(), poll);
+    };
+    startPolling();
     const visible = () => {
+      window.clearInterval(timer);
       if (!document.hidden) {
-        setNow(Date.now());
         refresh();
+        startPolling();
       }
     };
     const reconnected = () => {
@@ -345,23 +338,18 @@ export function useMetrics(workspace: Workspace, owner = 'local') {
       window.removeEventListener("offline", disconnected);
     };
   }, [sourceKey]);
-  const data: Record<string, Snapshot> = {};
-  for (const instance of workspace.instances) {
-    const component = workspace.components.find(
-      (c) => c.manifest.id === instance.componentId,
-    )!;
-    data[instance.id] = ["http", "codex_usage", "provider_quota", "mi_home"].includes(
-      component.manifest.runtime.type,
-    )
-      ? (remote[instance.id] ?? { metrics: [], loading: true })
-      : { metrics: localMetrics(component, instance) };
-  }
+  const data = useMemo(() => {
+    const result = { ...local };
+    for (const { id } of sources) result[id] = remote[id] ?? { metrics: [], loading: true };
+    return result;
+  }, [local, sources, remote]);
+  const manualRefreshing = useMemo(() => Object.values(data).some(snapshot => snapshot.loading && snapshot.manualLoading), [data]);
   return {
     data,
     now,
     online,
     refresh: (id?: string) => retry.current(id, true),
-    manualRefreshing: Object.values(data).some(snapshot => snapshot.loading && snapshot.manualLoading),
+    manualRefreshing,
     receiveQuota: (id: string, quota: CodexUsage) => {
       if (/^[a-f0-9]{64}$/.test(quota.account.key)) cacheCodexUsage(quota);
       setRemote((previous) => ({

@@ -1,0 +1,179 @@
+/* The public switcher and Progress controls are separate navigation levels. */
+:root[data-xg-site='progress']:not([data-platform='android']) {
+  --progress-top: var(--xg-top, 86px);
+  --progress-bar: 64px;
+  --progress-gutter: clamp(14px, 1.4vw, 24px);
+  --primary: var(--xg-accent);
+  --on-primary: var(--xg-on-accent);
+  --ink: var(--xg-ink);
+  --muted: var(--xg-muted);
+  --focus: var(--xg-accent);
+  --panel-shadow: 0 3px 6px #0b1d3010, 0 9px 24px -10px #0b1d3036;
+  --glass-blur: none;
+}
+:root[data-xg-site='progress'] .app-shell { padding-top: var(--progress-top); }
+:root[data-xg-site='progress'] .app-shell .topbar {
+  top: var(--progress-top);
+  height: var(--progress-bar);
+  padding: 0 8px 0 16px;
+  margin: 0 var(--progress-gutter);
+  background-color: var(--raised);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--card-edge);
+  box-shadow: var(--panel-shadow);
+}
+:root[data-xg-site='progress'] .page-content {
+  padding: var(--progress-gutter) var(--progress-gutter) max(32px, env(safe-area-inset-bottom));
+}
+:root[data-xg-site='progress'] .grid-slot,
+:root[data-xg-site='progress'] .page-content :is(button, input, select, summary, a) {
+  scroll-margin-top: calc(var(--progress-bar) + 12px);
+}
+:root[data-xg-site='progress'] body:has(.app-shell[data-editing], .sidebar.is-open, .context-shade) #xg-nav {
+  visibility: hidden;
+  pointer-events: none;
+}
+@media (min-width: 681px) {
+  :root[data-xg-site='progress'] .normal-actions .add-wrap { margin-inline: 2px; }
+  :root[data-xg-site='progress'] .app-shell .sidebar {
+    top: var(--progress-top);
+    left: var(--progress-gutter);
+    width: calc(var(--sidebar-width) - var(--progress-gutter));
+    bottom: var(--progress-gutter);
+    padding: 9px;
+  }
+  :root[data-xg-site='progress'] .sidebar-collapsed { --sidebar-width: calc(64px + var(--progress-gutter)); }
+  :root[data-xg-site='progress'] .sidebar-collapsed .sidebar-footer { display: none; }
+  .workspace-tools .drawer-layout { display: none; }
+}
+@media (max-width: 680px) {
+  :root[data-xg-site='progress']:not([data-platform='android']) { --progress-bar: 56px; }
+  :root[data-xg-site='progress'] .app-shell .topbar { border-radius: 24px; padding-inline: 12px 4px; gap: 3px; }
+  :root[data-xg-site='progress'] .management-topbar { grid-template-columns: 1fr auto; }
+  :root[data-xg-site='progress'] .management-topbar .breadcrumb { gap: 4px; margin-left: -7px; }
+  :root[data-xg-site='progress'] .sidebar-shade { z-index: 50; }
+  :root[data-xg-site='progress'] .sidebar.is-open { z-index: 51; }
+  :root[data-xg-site='progress'] .toast[inert] { visibility: hidden; }
+  :root[data-xg-site='progress'] .topbar .breadcrumb { gap: 2px; }
+  :root[data-xg-site='progress'] .normal-actions { padding: 0; }
+}
+@media (max-width: 360px) {
+  :root[data-xg-site='progress'] .app-shell .topbar { margin-inline: 6px; gap: 0; padding-right: 1px; }
+}
+
+/* Keep navigation predictable when the user has many folders or very little height. */
+:root[data-xg-site='progress'] .sidebar { overflow-y: auto; overscroll-behavior: contain; }
+:root[data-xg-site='progress'] .sidebar nav { flex-shrink: 0; overflow: visible; }
+:root[data-xg-site='progress'] .sidebar nav[aria-label='文件夹'] {
+  flex-shrink: 1;
+  min-height: 50px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+:root[data-xg-site='progress'] .workspace-tools {
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+  padding-top: 12px;
+  gap: 4px;
+}
+:root[data-xg-site='progress'] .sidebar .folder-main.active {
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+  box-shadow: none;
+}
+:root[data-xg-site='progress'] .sidebar:not(.is-folder-editing) .sidebar-footer .folder-edit-toggle {
+  margin-inline: auto;
+  color: var(--muted);
+}
+:root[data-xg-site='progress'] .normal-actions,
+:root[data-xg-site='progress'] .management-back { background: transparent; box-shadow: none; border-color: transparent; }
+:root[data-xg-site='progress'] .toolbar-search .search-trigger { min-height: 44px; border: none; box-shadow: none; background: var(--input); }
+:root[data-xg-site='progress'] .section-toolbar { min-height: 44px; margin-bottom: 12px; }
+:root[data-xg-site='progress'] .demo-workspace-label { font-size: var(--type-body); color: var(--ink); font-weight: 620; }
+:root[data-xg-site='progress'] .empty-state {
+  width: min(100%, 480px);
+  margin: clamp(12px, 8dvh, 72px) auto;
+  padding: clamp(26px, 6dvh, 58px) 12px;
+  border-radius: var(--radius-card);
+  background: var(--surface-glint) var(--surface);
+  box-shadow: var(--panel-shadow);
+  border: 1px solid var(--card-edge);
+}
+:root[data-xg-site='progress'] .empty-state > div:first-child { color: var(--primary); margin-bottom: 12px; }
+:root[data-xg-site='progress'] .empty-actions { flex-wrap: wrap; margin-top: 20px; }
+:root[data-xg-site='progress'] .library-kind { width: fit-content; margin-bottom: 14px; background-color: var(--surface); }
+:root[data-xg-site='progress'] .library-kind button { min-width: 100px; }
+:root[data-xg-site='progress'] .library-select { align-items: center; }
+:root[data-xg-site='progress'] .library-select > svg { color: var(--primary); flex: none; margin-left: auto; }
+:root[data-xg-site='progress'] .library-toolbar .search-box { box-shadow: none; }
+:root[data-xg-site='progress'] .library-content>.section-empty,
+:root[data-xg-site='progress'] .lifecycle-empty {
+  padding: 30px 14px;
+  background: var(--surface-glint) var(--surface);
+  border-radius: var(--radius-card);
+  text-align: center;
+}
+:root[data-xg-site='progress'] .lifecycle-panel { max-width: var(--management-width); padding-top: 0; }
+:root[data-xg-site='progress'] .lifecycle-panel .lifecycle-tabs { gap: 2px; }
+:root[data-xg-site='progress'] .lifecycle-summary { gap: 6px; }
+:root[data-xg-site='progress'] .lifecycle-summary > div { flex-direction: column-reverse; padding: 4px; }
+:root[data-xg-site='progress'] .lifecycle-summary dd { font-size: var(--type-title2); }
+:root[data-xg-site='progress'] .settings-panel h2 { margin-bottom: 8px; }
+:root[data-xg-site='progress'] .settings-row > strong { flex-shrink: 0; }
+:root[data-xg-site='progress'] .settings-row > span { color: var(--muted); font-size: var(--type-footnote); }
+:root[data-xg-site='progress'] .danger-panel { margin-top: 26px; }
+:root[data-xg-site='progress'] .field :is(input:not([type='checkbox']), select, textarea) { border-radius: 15px; font-size: max(16px, var(--type-body)); }
+:root[data-xg-site='progress'] .field { min-width: 0; }
+:root[data-xg-site='progress'] .editor-steps .active { font-weight: 650; }
+:root[data-xg-site='progress'] .editor-steps i { width: 26px; height: 26px; }
+:root[data-xg-site='progress'] .editor-card-actions > summary { color: var(--primary); font-weight: 600; }
+:root[data-xg-site='progress'] .add-actions button:first-child { color: var(--primary); font-weight: 650; }
+:root[data-xg-site='progress'] .add-actions button:nth-child(4) { margin-top: 6px; }
+:root[data-xg-site='progress'] .add-actions button:nth-child(3) { position: relative; }
+:root[data-xg-site='progress'] .add-actions button:nth-child(3)::after { content: ''; position: absolute; inset: auto 12px -5px; border-bottom: 1px solid var(--line); }
+
+/* Only the small shared switcher samples the wallpaper. Keep large surfaces
+   static even during a drag, or a modal's animated dimming transition. */
+:root[data-xg-site='progress'] :is(.operation-backdrop, .context-shade, .sidebar-shade, .discard-shade),
+:root[data-xg-site='progress'] .modal::backdrop {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+:root[data-xg-site='progress'] .workspace-grid .grid-slot > .grid-widget { filter: none; }
+:root[data-xg-site='progress'] .grid-slot > .grid-widget > .progress-card { box-shadow: var(--panel-shadow); }
+:root[data-xg-site='progress'] .grid-slot.is-active > .grid-widget > .progress-card { box-shadow: var(--panel-shadow), var(--shadow-card-grabbed); }
+:root[data-xg-site='progress'][data-liquid-glass] {
+  --surface: var(--xg-paper);
+  --panel: var(--xg-pane);
+  --side: var(--xg-paper);
+  --raised: var(--xg-pane);
+  --surface-glint: var(--xg-sheen);
+  --card-edge: var(--xg-edge);
+  --panel-shadow: var(--xg-rim);
+  --input: color-mix(in srgb, var(--xg-muted) 10%, transparent);
+  --soft: color-mix(in srgb, var(--xg-accent) 12%, var(--xg-paper));
+}
+:root[data-xg-site='progress'][data-liquid-glass] .xigua-wallpaper { --xigua-art-opacity: .42; }
+:root[data-xg-site='progress'][data-liquid-glass='dark'] .xigua-wallpaper { --xigua-art-opacity: .46; }
+:root[data-xg-site='progress'] :is(.hosted-demo-header, .demo-workspace-label) { text-shadow: 0 1px 6px var(--panel); }
+:root[data-xg-site='progress'] .hosted-demo-header p { color: var(--ink); }
+:root[data-xg-site='progress'][data-liquid-glass] :is(.topbar, .modal, .operation-material, .toast, .hosted-account-popover, .card-context, .sidebar .folder-main.active, .button.secondary:enabled, .segmented button.selected, .search-box) {
+  background-image: var(--xg-sheen);
+  border-color: var(--xg-edge);
+  box-shadow: var(--xg-rim);
+}
+:root[data-xg-site='progress'][data-liquid-glass] :is(.grid-slot > .grid-widget > .progress-card, .sidebar.is-open) {
+  background-color: var(--xg-pane);
+}
+/* Overlaying text on another text layer needs a much denser tint. */
+:root[data-xg-site='progress'][data-liquid-glass] :is(.modal, .operation-material, .card-context, .hosted-account-popover, .toast) {
+  background-color: color-mix(in srgb, var(--xg-pane) 15%, light-dark(#f8fbfb,#121f26));
+}
+:root[data-xg-site='progress'][data-liquid-glass] .button.primary:enabled {
+  background-image: linear-gradient(165deg, #fff3, transparent 55%, #0001);
+  border-color: #ffffff5c;
+  box-shadow: inset 0 1px 1px #fff8, inset 0 -1px 2px #1726334f, 0 2px 6px #0518242b;
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  :root[data-xg-site='progress'][data-liquid-glass] .button.primary:enabled { background-image: none; box-shadow: none; }
+}

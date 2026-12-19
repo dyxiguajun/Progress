@@ -1,7 +1,6 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { Chrome, Github, KeyRound, Link2, LogIn, LogOut, Mail, Repeat2, UserRound, Users } from 'lucide-react';
+import { ChevronRight, Chrome, Eye, EyeOff, Github, KeyRound, Link2, LogIn, LogOut, Mail, Repeat2, UserRound, Users } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { App } from '../App';
 import { demoWorkspace, emptyWorkspace, upgradeWorkspace } from '../core/components';
 import { readHostedDraft, restoreHostedGrants, saveHostedGrants, strongWorkspaceRevision, workspaceRevision, writeHostedDraft, type HostedDraft } from '../core/hostedWorkspace';
 import type { Workspace } from '../core/model';
@@ -11,6 +10,7 @@ import { download } from '../core/storage';
 import type { UiStyle } from '../core/uiStyle';
 import { assertWorkspace } from '../core/validation';
 import { MetricView } from './MetricView';
+import { componentName } from './componentCopy';
 import { ComponentIcon, Modal } from './shared';
 import './hosted-account.css';
 
@@ -23,6 +23,8 @@ const api = '/api/v1/auth';
 const workspaces = '/api/v1/workspace';
 const providerNames: Record<keyof Providers, string> = { google: 'Google', github: 'GitHub' };
 const SignupProof = lazy(() => import('./SignupProof'));
+// A guest only needs the read-only examples, not the grid, editors or device tools.
+const App = lazy(() => import('../App').then(module => ({ default: module.App })));
 
 class RequestError extends Error {
   constructor(readonly status: number, readonly code = '') { super(code); }
@@ -133,9 +135,13 @@ async function loadAccountWorkspace(accountId: string) {
 function PasswordInput({ label = '密码', value, onChange, fresh = false }: {
   label?: string; value: string; onChange: (value: string) => void; fresh?: boolean;
 }) {
-  return <label className="field"><span>{label}</span><input type="password" name={fresh ? 'newPassword' : 'password'} required
+  const [visible, setVisible] = useState(false);
+  return <div className="hosted-password"><label className="field"><span>{label}</span><input type={visible ? 'text' : 'password'} name={fresh ? 'newPassword' : 'password'} required
     autoComplete={fresh ? 'new-password' : 'current-password'} minLength={fresh ? 8 : undefined} maxLength={128}
-    value={value} onChange={event => onChange(event.target.value)}/></label>;
+    autoCapitalize="none" spellCheck={false} value={value} onChange={event => onChange(event.target.value)}/></label>
+    <button className="icon-button" type="button" aria-label={`${visible ? '隐藏' : '显示'}${label}`}
+      onClick={() => setVisible(!visible)}>{visible ? <EyeOff size={18}/> : <Eye size={18}/>}</button>
+  </div>;
 }
 
 function AuthDialog({ close, onLogin, providers, register, switchMode }: {
@@ -167,23 +173,19 @@ function AuthDialog({ close, onLogin, providers, register, switchMode }: {
   }
   const oauth = (Object.keys(providerNames) as (keyof Providers)[]).filter(provider => providers[provider]);
   return <Modal title={register ? '注册 Progress' : '登录 Progress'} onClose={() => { if (!busy) close(); }}>
-    <form className="hosted-account-form" onSubmit={submit}>
+    <form className="hosted-account-form hosted-auth" onSubmit={submit}>
       <label className="field"><span>用户名或邮箱</span><input required data-autofocus name="username"
         autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={254}
         value={username} onChange={event => setUsername(event.target.value)}/></label>
       <PasswordInput value={password} onChange={setPassword} fresh={register}/>
+      {register && <small>密码至少 8 个字符，最多 128 字节。</small>}
       {register && <Suspense fallback={<p role="status">正在加载验证…</p>}>
         <SignupProof key={proofRetry} onVerify={setProof}/>
       </Suspense>}
       {notice && <p role="alert">{notice}</p>}
-      <div className="hosted-account-actions">
-        {switchMode && <button type="button" className="button secondary" disabled={busy} onClick={switchMode}>
-          {register ? '返回登录' : '注册账号'}
-        </button>}
-        <button type="submit" className="button primary" disabled={busy || register && !proof} aria-busy={busy}>
-          {register ? busy ? '正在注册…' : '注册' : busy ? '正在登录…' : '登录'}
-        </button>
-      </div>
+      <button type="submit" className="button primary" disabled={busy || register && !proof} aria-busy={busy}>
+        {register ? busy ? '正在注册…' : '注册' : busy ? '正在登录…' : '登录'}
+      </button>
       {!register && !!oauth.length && <>
         <p className="hosted-oauth-divider"><span>或</span></p>
         <div className="hosted-oauth">
@@ -193,6 +195,9 @@ function AuthDialog({ close, onLogin, providers, register, switchMode }: {
           </a>)}
         </div>
       </>}
+      {switchMode && <button type="button" className="text-button" disabled={busy} onClick={switchMode}>
+        {register ? '返回登录' : '注册账号'}
+      </button>}
     </form>
   </Modal>;
 }
@@ -231,29 +236,48 @@ function SessionActions({ busy, onLeave }: { busy: boolean; onLeave: LeaveAccoun
 
 function Guest({ login, register, notice }: { login: () => void; register?: () => void; notice: string }) {
   const [now] = useState(Date.now);
-  const [sample] = useState(() => demoWorkspace(new Date(now)));
+  const [examples] = useState(() => {
+    const sample = demoWorkspace(new Date(now));
+    return sample.cards.map(card => {
+      const instance = sample.instances.find(item => item.id === card.instanceId)!;
+      const component = sample.components.find(item => item.manifest.id === instance.componentId)!;
+      const metric = localMetrics(component, instance).find(item => item.id === card.metricId)!;
+      return { card, component, metric, title: card.title ?? instance.name };
+    });
+  });
+  const [selected, select] = useState<typeof examples[number]>();
   useEffect(() => { document.documentElement.dataset.theme = 'system'; }, []);
   return <main className="hosted-demo">
     <header className="hosted-demo-header">
-      <div className="brand"><div className="brand-mark"><i/><i/><i/></div><strong>进度</strong></div>
+      <h1 id="sample-title">示例工作区</h1>
+      <p>登录后可添加、编辑和同步自己的进度卡片。</p>
       <div className="hosted-account-actions">
-        {register && <button onClick={register} className="button secondary">注册</button>}
+        {register && <button onClick={register} className="text-button">注册</button>}
         <button onClick={login} className="button primary"><LogIn size={18}/>登录</button>
       </div>
     </header>
     {notice && <p className="hosted-guest-notice" role="alert">{notice}</p>}
-    <section aria-labelledby="sample-title">
-      <h1 id="sample-title">示例工作区</h1>
-      <div className="hosted-demo-grid">{sample.cards.map(card => {
-        const instance = sample.instances.find(item => item.id === card.instanceId)!;
-        const component = sample.components.find(item => item.manifest.id === instance.componentId)!;
-        const metric = localMetrics(component, instance).find(item => item.id === card.metricId);
+    <section className="hosted-demo-grid" aria-labelledby="sample-title">
+      {examples.map(example => {
+        const { card, component, title, metric } = example;
         return <article key={card.id} className="progress-card hosted-demo-card" style={{ '--accent': card.color } as React.CSSProperties}>
-          <header className="card-header"><span className="card-icon"><ComponentIcon component={component}/></span><h2>{card.title ?? instance.name}</h2></header>
-          {metric && <MetricView metric={metric} renderer={card.renderer} color={card.color} now={now}/>}
+          <header className="card-header">
+            <span className="card-icon"><ComponentIcon component={component}/></span>
+            <h2><button aria-haspopup="dialog" onClick={() => select(example)}>{title}<ChevronRight size={16}/></button></h2>
+          </header>
+          <MetricView metric={metric} renderer={card.renderer} color={card.color} now={now}/>
         </article>;
-      })}</div>
+      })}
     </section>
+    {selected && <Modal title={selected.title} subtitle={`示例数据 · ${componentName(selected.component)}`} onClose={() => select(undefined)}>
+      <div className="modal-body">
+        <MetricView metric={selected.metric} renderer={selected.card.renderer} color={selected.card.color} now={now}/>
+      </div>
+      <div className="modal-actions">
+        <button className="button secondary" onClick={() => select(undefined)}>返回示例</button>
+        <button className="button primary" onClick={() => { select(undefined); login(); }}>登录工作区</button>
+      </div>
+    </Modal>}
   </main>;
 }
 
@@ -458,7 +482,7 @@ export function HostedAccount({ uiStyle }: { uiStyle: UiStyle }) {
   return <>
     {banner && <p className="hosted-banner" role="status">{banner}</p>}
     {user === null ? <Guest login={() => setModal('auth')} register={registrationEnabled ? () => setModal('register') : undefined} notice={notice}/> : user && workspace?.recovery
-      ? <main className="hosted-demo">
+      ? <main className="hosted-demo hosted-state">
         <h1>恢复工作区草稿</h1>
         <p>{workspace.canRestore ? '本机有尚未保存的更改。' : '服务器工作区已更新。可以导出本机草稿，再手动导入所需内容。'}</p>
         {notice && <p role="alert">{notice}</p>}
@@ -474,13 +498,14 @@ export function HostedAccount({ uiStyle }: { uiStyle: UiStyle }) {
         </div>
         <div className="hosted-workspace-session">{sessionActions}</div>
       </main> : user && workspace
-      ? <App key={user.id} initialWorkspace={workspace.workspace} initialUiStyle={uiStyle} hosted={{
+      ? <Suspense fallback={<main className="hosted-demo hosted-state"><p role="status">正在打开工作区…</p></main>}>
+        <App key={user.id} initialWorkspace={workspace.workspace} initialUiStyle={uiStyle} hosted={{
         accountId: user.id,
         persist: workspace.persist,
         settings: account,
         menu: <AccountMenu user={user} busy={busy} onManage={() => setModal('users')} onPassword={() => setModal('password')} onLeave={action => void leaveAccount(action)}/>,
-      }}/>
-      : <main className="hosted-demo"><p role={notice ? 'alert' : 'status'}>{notice || '正在加载工作区…'}</p>
+      }}/></Suspense>
+      : <main className="hosted-demo hosted-state"><p role={notice ? 'alert' : 'status'}>{notice || '正在加载工作区…'}</p>
         {notice && <button className="button secondary" disabled={busy} onClick={() => setRetry(value => value + 1)}>重试</button>}
         {user && <div className="hosted-workspace-session">{sessionActions}</div>}</main>}
     {(modal === 'auth' || modal === 'register') && <AuthDialog key={modal} register={modal === 'register'} providers={providers}

@@ -1,0 +1,148 @@
+/* Shared geometry never depends on the active destination or its label width. */
+:root[data-xg-site] {
+  --xg-offset: max(15px, env(safe-area-inset-top, 0px));
+  --xg-top: calc(var(--xg-offset) + 71px);
+  --xg-ink: #14282a;
+  --xg-muted: #395152;
+  --xg-accent: #086653;
+  --xg-on-accent: #fff;
+  --xg-paper: rgb(246 251 251 / 72%);
+  --xg-pane: rgb(249 253 253 / 88%);
+  --xg-edge: rgb(255 255 255 / 74%);
+  --xg-rim: inset 1px 1px 1px #fff9, inset -1px -1px 2px #ffffff87,
+    inset 0 -2px 4px #213c5226, 0 1px 2px #1329371c, 0 9px 26px -9px #13283f47;
+  --xg-sheen: radial-gradient(115% 125% at 8% -42%, #ffffffb0, transparent 67%),
+    linear-gradient(140deg, #ffffff24, transparent 58%, #bcf6f742);
+  scroll-padding-top: var(--xg-top);
+}
+:root[data-xg-tone="dark"] {
+  --xg-ink: #f0faf9;
+  --xg-muted: #c4d5d6;
+  --xg-accent: #91ebce;
+  --xg-on-accent: #092c29;
+  --xg-paper: rgb(14 27 35 / 74%);
+  --xg-pane: rgb(17 30 37 / 90%);
+  --xg-edge: rgb(225 252 255 / 32%);
+  --xg-rim: inset 1px 1px 1px #ffffff38, inset -1px -1px 1.5px #ffffff2e,
+    inset 0 -3px 5px #030a1b47, 0 2px 3px #0002, 0 10px 26px -10px #01051294;
+  --xg-sheen: radial-gradient(128% 115% at 8% -45%, #edffff46, transparent 67%),
+    linear-gradient(145deg, #ffffff09, transparent 58%, #97dfdd1c);
+}
+#xg-nav {
+  box-sizing: border-box;
+  position: fixed;
+  z-index: 40;
+  top: var(--xg-offset);
+  left: 50%;
+  transform: translateX(-50%);
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 2px;
+  width: min(646px, calc(100% - 32px));
+  height: 56px;
+  margin: 0;
+  padding: 5px;
+  border: 1px solid #fff7;
+  border-radius: 999px;
+  background: #f9fafafa;
+  color: var(--xg-ink);
+  box-shadow: 0 2px 4px #0719370c, 0 9px 24px -9px #0b182439;
+  font: 600 14px/1.2 Inter, 'Noto Sans SC', 'PingFang SC', system-ui, sans-serif;
+  letter-spacing: 0;
+  text-align: center;
+  text-transform: none;
+  text-shadow: none;
+  -webkit-tap-highlight-color: transparent;
+}
+:root[data-xg-tone="dark"] #xg-nav { background-color: #152025fa; border-color: #ffffff2b; }
+#xg-nav a {
+  box-sizing: border-box;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+#xg-nav svg {
+  display: block; width: 18px; height: 18px; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+}
+#xg-nav a[data-xg-link="progress"] svg { stroke-width: 2.8; }
+#xg-nav a[aria-current] { background: var(--xg-accent); color: var(--xg-on-accent); }
+#xg-nav a:focus-visible { outline: 2px solid var(--xg-accent); outline-offset: 1px; }
+@media (hover: hover) {
+  #xg-nav a:not([aria-current]):hover { background-color: color-mix(in srgb, var(--xg-accent) 11%, transparent); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #xg-nav a { transition: background-color .16s ease, box-shadow .16s ease, scale .16s ease; }
+  #xg-nav a:active { scale: .96; }
+}
+/* The lens is one thin, static crop, behind real selectable and focusable links. */
+:root[data-xg-site][data-liquid-glass] #xg-nav {
+  border-color: var(--xg-edge);
+  background-color: var(--xg-paper);
+  background-image: var(--xg-sheen);
+  box-shadow: var(--xg-rim);
+  -webkit-backdrop-filter: blur(6px) saturate(1.08);
+  backdrop-filter: blur(6px) saturate(1.08);
+}
+#xg-nav canvas {
+  display: block; position: absolute; z-index: -1; inset: -1px;
+  width: calc(100% + 2px); height: calc(100% + 2px); border-radius: inherit; pointer-events: none;
+}
+:root[data-liquid-glass] #xg-nav a[aria-current] {
+  background-image: linear-gradient(165deg, #fff3, transparent 55%, #0001);
+  border-color: #ffffff5c;
+  box-shadow: inset 0 1px 1px #fff8, inset 0 -1px 2px #1726334f, 0 2px 6px #0518242b;
+}
+@media (hover: hover) {
+  :root[data-liquid-glass] #xg-nav a:not([aria-current]):hover {
+    background: var(--xg-sheen), var(--xg-paper);
+    box-shadow: var(--xg-rim);
+  }
+}
+:root[data-liquid-glass] #xg-nav a:active { box-shadow: inset 0 2px 6px #11223645, 0 1px 0 #fff7; }
+:root[data-facet-return] #xg-nav,
+body:has(#home-settings[open], .search-layer[data-open="true"], .search-layer[data-visible], .home-toolbar[inert]) #xg-nav {
+  visibility: hidden;
+  pointer-events: none;
+}
+@media (max-width: 640px) {
+  :root[data-xg-site] { --xg-offset: max(10px, env(safe-area-inset-top, 0px)); --xg-top: calc(var(--xg-offset) + 68px); }
+  #xg-nav { width: min(420px, calc(100% - 20px)); height: 56px; padding: 4px; gap: 0; font-size: 11px; border-radius: 25px; }
+  #xg-nav a { flex-direction: column; gap: 3px; height: 46px; border-radius: 20px; }
+  #xg-nav a:lang(en) { font-size: 10px; }
+  #xg-nav svg { width: 17px; height: 17px; }
+}
+@media (max-width: 355px) {
+  #xg-nav { width: calc(100% - 12px); }
+  #xg-nav a:lang(en) { font-size: 9px; }
+}
+:root[data-xg-site="credits"] body { padding-top: var(--xg-top); }
+:root[data-xg-site="credits"] main { max-width: 1120px; }
+:root[data-xg-site="credits"][data-liquid-glass] article { background: var(--xg-sheen), var(--xg-pane); box-shadow: var(--xg-rim); }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  :root[data-xg-site] {
+    --xg-paper: #fff; --xg-pane: #fff; --xg-edge: currentColor; --xg-sheen: none; --xg-rim: none;
+  }
+  :root[data-xg-site][data-xg-tone="dark"] { --xg-paper: #0d1a20; --xg-pane: #0d1a20; }
+  :root[data-xg-site]:is([data-xg-tone], [data-liquid-glass]) #xg-nav {
+    background: var(--xg-pane); border-color: currentColor; box-shadow: none;
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+  #xg-nav a[aria-current] { text-decoration: underline; text-underline-offset: 3px; }
+}
+@media print { #xg-nav { display: none; } :root[data-xg-site] { --xg-top: 0px; } }

@@ -1,6 +1,11 @@
 import type { Metric, GridSpan } from './model';
 
-export const numberText = (value: number, digits = 2, locale = 'zh-CN') => new Intl.NumberFormat(locale, { maximumFractionDigits: digits }).format(value);
+// Dashboard numbers share a fixed set of precision levels; never grow a cache from input.
+const formatters = [0, 1, 2].map(maximumFractionDigits => new Intl.NumberFormat('zh-CN', { maximumFractionDigits }));
+export function numberText(value: number, digits = 2, locale = 'zh-CN') {
+  const formatter = locale === 'zh-CN' ? formatters[digits] : undefined;
+  return (formatter ?? new Intl.NumberFormat(locale, { maximumFractionDigits: digits })).format(value);
+}
 export function formatCountdown(end: string, now: number) {
   const remaining = Date.parse(end) - now;
   if (remaining <= 0) return { value: '已到达', unit: '', clock: false };
