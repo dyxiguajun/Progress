@@ -6,8 +6,10 @@ import Ajv2020 from 'ajv/dist/2020';
 import { type Component, type Config, type Workspace } from './model';
 import { layoutsFor, officialLayouts } from './grid';
 
-const ajv = new Ajv({ allErrors: true, strict: false, validateFormats: false });
-const ajv2020 = new Ajv2020({ allErrors: true, strict: false, validateFormats: false });
+// Cleared numeric inputs use NaN, which would become null in a saved workspace.
+const validatorOptions = { allErrors: true, strict: false, strictNumbers: true, validateFormats: false };
+const ajv = new Ajv(validatorOptions);
+const ajv2020 = new Ajv2020(validatorOptions);
 // Keep dialects separate; the generated-form keyword subset below still applies to both.
 const configValidator = (schema: Component['configSchema']) =>
   schema.$schema?.replace(/#$/, '') === 'https://json-schema.org/draft/2020-12/schema' ? ajv2020 : ajv;

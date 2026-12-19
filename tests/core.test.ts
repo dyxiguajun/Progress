@@ -39,6 +39,23 @@ describe('PDM semantics and validation', () => {
     expect(configErrors(builtins[4], { endpoint: 'javascript:alert(1)' }).length).toBeGreaterThan(0);
     expect(configErrors(builtins[2], { ...defaultConfig(builtins[2].configSchema), value: NaN }).length).toBeGreaterThan(0);
   });
+  it.each(['http://json-schema.org/draft-07/schema#', 'https://json-schema.org/draft/2020-12/schema'])(
+    'rejects non-finite component inputs before workspace JSON turns them into null (%s)', $schema => {
+      const workspace = demoWorkspace();
+      const instance = workspace.instances.find(i => i.id === 'demo-transfer')!;
+      const component = workspace.components.find(c => c.manifest.id === instance.componentId)!;
+      component.configSchema = { $schema, type: 'object', required: ['threshold'], properties: {
+        threshold: { type: 'number', title: '阈值' },
+      } };
+      instance.config.threshold = 12.5;
+      assertWorkspace(JSON.parse(JSON.stringify(workspace)));
+      for (const value of [NaN, Infinity, -Infinity]) {
+        instance.config.threshold = value;
+        expect(configErrors(component, instance.config)).toContain('阈值：格式不正确');
+        expect(() => assertWorkspace(workspace)).toThrow('实例配置');
+      }
+    },
+  );
 });
 describe('workspace references and migration', () => {
   it('validates the example and empty workspaces', () => {
