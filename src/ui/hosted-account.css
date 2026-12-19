@@ -13,8 +13,21 @@
 .hosted-demo h1 { font-size: clamp(1.35rem, 2.2vw, 1.65rem); font-weight: 680; }
 .hosted-demo-header p { color: var(--muted); font-size: var(--type-footnote); line-height: 1.6; }
 .hosted-demo-header .hosted-account-actions { grid-area: 1 / 2 / 3; }
-.hosted-demo-header .text-button { color: var(--ink); padding-inline: 12px; }
-.hosted-demo-header .primary { padding-inline: 22px; }
+.hosted-demo-header [data-xg-settings-slot] { display: flex; }
+.hosted-demo-header .button {
+  min-height: 44px;
+  padding-inline: 1.15rem;
+  border-radius: 999px;
+}
+.hosted-demo-header .button.secondary { background-color: var(--xg-paper); border: 1px solid var(--card-edge); }
+.hosted-demo-header p {
+  width: fit-content;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: light-dark(#f8fbfbd9, #121f26d9);
+  text-shadow: none;
+}
+.hosted-demo-grid .xg-null-rig { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .hosted-demo-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -63,8 +76,8 @@
   .hosted-demo { width: calc(100% - 28px); padding-top: calc(var(--progress-top, 16px) + 12px); }
   .hosted-demo-header { gap: 7px; margin-bottom: 16px; }
   .hosted-demo-header p { grid-column: 1 / -1; font-size: var(--type-caption); }
-  .hosted-demo-header .hosted-account-actions { grid-area: 1 / 2; gap: 1px; }
-  .hosted-demo-header .primary { padding-inline: 14px; }
+  .hosted-demo-header .hosted-account-actions { grid-area: 1 / 2; gap: 6px; }
+  .hosted-demo-header .primary svg { display: none; }
   .hosted-demo-grid { gap: 9px; }
   .hosted-demo-grid .hosted-demo-card { padding: 13px; border-radius: 20px; }
   .hosted-demo-grid .hosted-demo-card > .card-header { min-height: 24px; gap: 6px; margin-bottom: 13px; }
@@ -83,13 +96,28 @@
   .hosted-demo-card .ring-caption strong, .hosted-demo-card .ring-caption .metric-label { margin: 0; font-size: .75rem; }
   .hosted-demo-card .ring-caption small { display: none; }
 }
+@media (max-width: 370px) {
+  .hosted-demo-header { grid-template-columns: minmax(0, 1fr); }
+  .hosted-demo-header .hosted-account-actions { grid-area: 3 / 1; }
+  .hosted-demo-header .button { flex: 1; }
+}
 @media (max-width: 364px) {
   .hosted-demo-grid .hosted-demo-card { padding: 11px; }
   .hosted-demo-card .card-icon { display: none; }
   .hosted-demo-card .metric-details svg { display: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .hosted-demo-grid { animation: surface-enter var(--motion-surface) var(--xigua-ease-flow) backwards; }
+  :root:not([data-platform='android']) .hosted-demo-grid > .xg-null-rig {
+    animation: demo-rise var(--xigua-motion-spring) linear backwards;
+    animation-delay: calc(var(--row) * var(--xigua-motion-stagger, 45ms));
+  }
+  @keyframes demo-rise {
+    0% { transform: translateY(18px); opacity: 0; }
+    12% { transform: translateY(8px); opacity: .8; }
+    25% { transform: translateY(1px); opacity: 1; }
+    34% { transform: translateY(-1px); }
+    55%, 100% { transform: none; }
+  }
   .hosted-demo-card { transition: background-color var(--motion-fast), border-color var(--motion-fast); }
   .hosted-account-popover[data-state="open"] { animation: popover-enter var(--motion-fast) var(--ease-out); }
   .hosted-account-popover[data-state="closed"] { animation: surface-exit var(--motion-fast) ease-in; pointer-events: none; }
@@ -100,16 +128,29 @@
 }
 .hosted-account-form a:not(.button) { text-decoration: underline; text-underline-offset: 3px; }
 .hosted-account-form .field { margin-bottom: 4px; }
-.hosted-account-form .hosted-password { position: relative; }
-.hosted-password .field input:not([type='checkbox']) { padding-inline-end: 50px; }
-.hosted-password .icon-button { position: absolute; right: 3px; bottom: 5px; color: var(--muted); }
+.password-control { position: relative; }
+.password-control .icon-button {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+}
+:root:not([data-platform='android']) .hosted-auth button[type='submit'] {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  min-height: 46px;
+  border-radius: 999px;
+}
 .hosted-account-form.hosted-auth { gap: 15px; }
 .hosted-auth > .text-button { justify-self: center; }
 .hosted-auth > small { color: var(--muted); margin-top: -7px; font-size: var(--type-caption); }
 .hosted-auth .field input:not([type='checkbox']) { font-size: max(16px, var(--type-body)); }
 .modal:has(> .hosted-auth) { width: 416px; }
 .hosted-account-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
-.hosted-account-form .hosted-account-actions > .button { flex: 1 1 7rem; }
+[data-platform='android'] .hosted-account-form .hosted-account-actions > .button { flex: 1 1 7rem; }
 .hosted-account-users { display: grid; gap: 8px; }
 .hosted-user-row { flex-wrap: wrap; }
 .hosted-user-reset { flex-basis: 100%; }

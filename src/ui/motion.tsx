@@ -3,7 +3,7 @@ import { entryFocus, type Page } from './navigation';
 
 // WAAPI and React retention timers mirror the XiGua CSS durations.
 export const motionTokens = {
-  sharedOpen: 360, sharedClose: 360, contentCover: 70, wizardSlide: 280, blurIn: 360, surfaceResize: 280,
+  sharedOpen: 360, sharedClose: 360, contentCover: 70, wizardSlide: 280, veilIn: 360, surfaceResize: 280,
   easeOut: 'cubic-bezier(.22,.61,.36,1)', easeFlow: 'cubic-bezier(.25,.72,.28,1)',
 };
 export const EXIT_DURATION = 160;
@@ -98,11 +98,13 @@ export function useVeilMotion(ref:RefObject<HTMLDivElement|null>,open:boolean) {
   const reduced=useReducedMotion();
   useLayoutEffect(()=>{
     const node=ref.current;if(!node)return;
-    const current=getComputedStyle(node),from={opacity:current.opacity,backdropFilter:current.backdropFilter};
-    const blur=getComputedStyle(document.documentElement).getPropertyValue('--context-blur').trim()||'8px';
-    const to={opacity:open?1:0,backdropFilter:open?`blur(${blur})`:'blur(0px)'};
-    Object.assign(node.style,{opacity:String(to.opacity),backdropFilter:to.backdropFilter});
-    const animation=node.animate([from,to],{duration:reduced?1:open?motionTokens.blurIn:EXIT_DURATION,easing:motionTokens.easeOut,fill:'both'});
+    const from = { opacity: getComputedStyle(node).opacity };
+    const to = { opacity: open ? 1 : 0 };
+    node.style.opacity = String(to.opacity);
+    if (reduced) return;
+    const animation = node.animate([from, to], {
+      duration: open ? motionTokens.veilIn : EXIT_DURATION, easing: motionTokens.easeOut, fill: 'both',
+    });
     return()=>{try{animation.commitStyles();}catch{/* detached or cancelled */}animation.cancel();};
   },[ref,open,reduced]);
 }

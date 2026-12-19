@@ -1,6 +1,6 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { ChevronRight, Chrome, Eye, EyeOff, Github, KeyRound, Link2, LogIn, LogOut, Mail, Repeat2, UserRound, Users } from 'lucide-react';
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { demoWorkspace, emptyWorkspace, upgradeWorkspace } from '../core/components';
 import { readHostedDraft, restoreHostedGrants, saveHostedGrants, strongWorkspaceRevision, workspaceRevision, writeHostedDraft, type HostedDraft } from '../core/hostedWorkspace';
 import type { Workspace } from '../core/model';
@@ -136,11 +136,16 @@ function PasswordInput({ label = '密码', value, onChange, fresh = false }: {
   label?: string; value: string; onChange: (value: string) => void; fresh?: boolean;
 }) {
   const [visible, setVisible] = useState(false);
-  return <div className="hosted-password"><label className="field"><span>{label}</span><input type={visible ? 'text' : 'password'} name={fresh ? 'newPassword' : 'password'} required
-    autoComplete={fresh ? 'new-password' : 'current-password'} minLength={fresh ? 8 : undefined} maxLength={128}
-    autoCapitalize="none" spellCheck={false} value={value} onChange={event => onChange(event.target.value)}/></label>
-    <button className="icon-button" type="button" aria-label={`${visible ? '隐藏' : '显示'}${label}`}
-      onClick={() => setVisible(!visible)}>{visible ? <EyeOff size={18}/> : <Eye size={18}/>}</button>
+  const id = useId();
+  return <div className="hosted-password field">
+    <label htmlFor={id}>{label}</label>
+    <div className="password-control">
+      <input id={id} type={visible ? 'text' : 'password'} name={fresh ? 'newPassword' : 'password'} required
+        autoComplete={fresh ? 'new-password' : 'current-password'} minLength={fresh ? 8 : undefined} maxLength={128}
+        autoCapitalize="none" spellCheck={false} value={value} onChange={event => onChange(event.target.value)}/>
+      <button className="icon-button" type="button" aria-label={`${visible ? '隐藏' : '显示'}${label}`}
+        onClick={() => setVisible(!visible)}>{visible ? <EyeOff size={18}/> : <Eye size={18}/>}</button>
+    </div>
   </div>;
 }
 
@@ -234,6 +239,23 @@ function SessionActions({ busy, onLeave }: { busy: boolean; onLeave: LeaveAccoun
   </div>;
 }
 
+// The shell can mount before the asynchronous session resolves.
+function attachSettings(slot: HTMLSpanElement | null) {
+  if (!slot) return;
+  const toggle = document.querySelector<HTMLElement>('.xg-settings-toggle');
+  if (toggle) {
+    toggle.removeAttribute('data-floating');
+    slot.append(toggle);
+  }
+  return () => {
+    const button = slot.querySelector<HTMLElement>('.xg-settings-toggle');
+    if (button) {
+      button.dataset.floating = '';
+      document.getElementById('xg-nav')?.after(button);
+    }
+  };
+}
+
 function Guest({ login, register, notice }: { login: () => void; register?: () => void; notice: string }) {
   const [now] = useState(Date.now);
   const [examples] = useState(() => {
@@ -246,27 +268,29 @@ function Guest({ login, register, notice }: { login: () => void; register?: () =
     });
   });
   const [selected, select] = useState<typeof examples[number]>();
-  useEffect(() => { document.documentElement.dataset.theme = 'system'; }, []);
   return <main className="hosted-demo">
     <header className="hosted-demo-header">
       <h1 id="sample-title">示例工作区</h1>
       <p>登录后可添加、编辑和同步自己的进度卡片。</p>
       <div className="hosted-account-actions">
-        {register && <button onClick={register} className="text-button">注册</button>}
+        {register && <button onClick={register} className="button secondary">注册</button>}
         <button onClick={login} className="button primary"><LogIn size={18}/>登录</button>
+        <span data-xg-settings-slot ref={attachSettings}/>
       </div>
     </header>
     {notice && <p className="hosted-guest-notice" role="alert">{notice}</p>}
     <section className="hosted-demo-grid" aria-labelledby="sample-title">
-      {examples.map(example => {
+      {examples.map((example, index) => {
         const { card, component, title, metric } = example;
-        return <article key={card.id} className="progress-card hosted-demo-card" style={{ '--accent': card.color } as React.CSSProperties}>
-          <header className="card-header">
-            <span className="card-icon"><ComponentIcon component={component}/></span>
-            <h2><button aria-haspopup="dialog" onClick={() => select(example)}>{title}<ChevronRight size={16}/></button></h2>
-          </header>
-          <MetricView metric={metric} renderer={card.renderer} color={card.color} now={now}/>
-        </article>;
+        return <div key={card.id} className="xg-null-rig" style={{ '--row': index } as React.CSSProperties}>
+          <article className="progress-card hosted-demo-card" style={{ '--accent': card.color } as React.CSSProperties}>
+            <header className="card-header">
+              <span className="card-icon"><ComponentIcon component={component}/></span>
+              <h2><button aria-haspopup="dialog" onClick={() => select(example)}>{title}<ChevronRight size={16}/></button></h2>
+            </header>
+            <MetricView metric={metric} renderer={card.renderer} color={card.color} now={now}/>
+          </article>
+        </div>;
       })}
     </section>
     {selected && <Modal title={selected.title} subtitle={`示例数据 · ${componentName(selected.component)}`} onClose={() => select(undefined)}>

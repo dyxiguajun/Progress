@@ -1,4 +1,4 @@
-import {describe,it,expect} from 'vitest';
+import {describe,it,expect,vi} from 'vitest';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {visibleSurface} from '../src/core/motionGeometry';
@@ -48,5 +48,39 @@ describe('operation geometry and surface presentation',()=>{
       expect(html).toContain('transform="rotate(-90 60 60)"');expect(html).toContain(`${value}<span>%</span>`);
       expect(html.includes('ring-below-value')).toBe(mode!=='value');expect(html.includes('ring-center-icon')).toBe(mode!=='value');
     }
+  });
+});
+
+describe('lifecycle deletion motion', () => {
+  it('drops the content before collapsing the measured row and waits for reflow', async () => {
+    const { collapseLifecycleRows } = await import('../src/ui/LifecyclePanel');
+    vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) });
+    try {
+      const drop = vi.fn(() => ({ finished: Promise.resolve() }));
+      let finish!: () => void;
+      const reflow = new Promise<void>(resolve => { finish = resolve; });
+      const collapse = vi.fn(() => ({ finished: reflow }));
+      const row = { firstElementChild: { animate: drop }, animate: collapse, getBoundingClientRect: () => ({ height: 84 }) };
+      const done = vi.fn();
+      const animation = collapseLifecycleRows([row as unknown as HTMLElement]).then(done);
+      expect(drop).toHaveBeenCalledWith(expect.any(Array), expect.objectContaining({ duration: 280 }));
+      expect(collapse).toHaveBeenCalledWith([{ height: '84px' }, { height: '0px' }], expect.objectContaining({ delay: 280 }));
+      await Promise.resolve();
+      expect(done).not.toHaveBeenCalled();
+      finish();
+      await animation;
+      expect(done).toHaveBeenCalledOnce();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('skips measurement and both animations with reduced motion', async () => {
+    const { collapseLifecycleRows } = await import('../src/ui/LifecyclePanel');
+    vi.stubGlobal('window', { matchMedia: () => ({ matches: true }) });
+    try {
+      const animate = vi.fn(), getBoundingClientRect = vi.fn();
+      await collapseLifecycleRows([{ firstElementChild: { animate }, animate, getBoundingClientRect } as unknown as HTMLElement]);
+      expect(getBoundingClientRect).not.toHaveBeenCalled();
+      expect(animate).not.toHaveBeenCalled();
+    } finally { vi.unstubAllGlobals(); }
   });
 });

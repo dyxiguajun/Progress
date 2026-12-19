@@ -78,3 +78,11 @@
   .lifecycle-list-row > svg { display: none; }
   .lifecycle-reminder-row > .button { padding-inline: 7px; }
 }
+
+:root:not([data-platform='android']) .lifecycle-panel {
+  & .xg-null-rig { overflow: clip; }
+  & .lifecycle-managed-row { display: flex; align-items: center; padding-right: 6px; }
+  & .lifecycle-managed-row .lifecycle-list-row { flex: 1; }
+  & .lifecycle-row-confirm { padding: 12px 15px; }
+  & .lifecycle-row-confirm strong { grid-column: 1 / -1; overflow-wrap: anywhere; }
+}

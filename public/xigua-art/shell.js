@@ -13,9 +13,11 @@
   const shared = publicSites.some(name => location.origin === `https://${name}.${domain}`);
   const owner = shared && location.origin + '/' === home;
   const key = 'xigua-liquid-glass';
+  const themeKey = 'xigua-theme';
   const cookie = '__Secure-xg-glass';
   const system = matchMedia('(prefers-color-scheme: dark)');
   const solid = matchMedia('(prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const asset = new URL(script.src);
   const local = /\/assets\/xigua-art\//.test(asset.pathname) && !(site === 'farm' && !location.pathname.includes('/ai-farm/'));
   const base = local && !shared ? new URL('../../', asset).href : home;
@@ -43,19 +45,60 @@
     catch { return readShared() === '1'; }
   }
 
-  // Home alone publishes one non-sensitive bit. Local light/dark controls remain independent.
-  function publish(enabled) {
-    if (!owner || site !== 'home') return;
-    const value = enabled ? '1' : '0';
+  function writeSharedCookie(nextEnabled) {
+    if (!shared) return;
+    const value = nextEnabled ? '1' : '0';
     if (readShared() === value) return;
     try { document.cookie = `${cookie}=${value}; Domain=${domain}; Path=/; Secure; SameSite=Lax; Max-Age=31536000`; }
     catch { /* Storage-restricted contexts retain the local control. */ }
+  }
+
+  function publish(nextEnabled) {
+    if (!owner || site !== 'home') return;
+    writeSharedCookie(nextEnabled);
+  }
+
+  function readThemeMode() {
+    const attr = root.dataset.theme;
+    if (attr === 'light' || attr === 'dark') return attr;
+    try {
+      const stored = localStorage.getItem(themeKey);
+      if (stored === 'light' || stored === 'dark') return stored;
+    } catch { /* Use system default. */ }
+    return 'auto';
+  }
+
+  function applyThemeMode(mode) {
+    const normalized = mode === 'light' || mode === 'dark' ? mode : 'auto';
+    if (normalized === 'auto') delete root.dataset.theme;
+    else root.dataset.theme = normalized;
+    try { localStorage.setItem(themeKey, normalized); } catch { /* Ignore quota/privacy blocks. */ }
+    const legacySelect = document.getElementById('theme') || document.getElementById('theme-select');
+    if (legacySelect instanceof HTMLSelectElement && legacySelect.value !== normalized) {
+      legacySelect.value = normalized;
+      legacySelect.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    paint();
+    syncDrawerControls();
   }
 
   let enabled = readPreference();
   let nav;
   let lens;
   let importing = false;
+  let drawer;
+  let drawerWave;
+  let activeTrigger = null;
+
+  function setGlassPreference(nextEnabled) {
+    enabled = Boolean(nextEnabled);
+    try { localStorage.setItem(key, enabled ? 'true' : 'false'); } catch { /* Ignore. */ }
+    writeSharedCookie(enabled);
+    paint();
+    syncDrawerControls();
+    window.dispatchEvent(new CustomEvent('xigua:glass-change', { detail: { enabled } }));
+  }
+
   function updateLens() {
     if (!nav) return;
     const visible = enabled && !solid.matches && !document.hidden && site !== 'about' && site !== 'credits';
@@ -82,10 +125,25 @@
     updateLens();
   }
 
+  function syncDrawerControls() {
+    if (!drawer) return;
+    const mode = readThemeMode();
+    const order = ['auto', 'light', 'dark'];
+    const seg = drawer.querySelector('[data-xg-theme-seg]');
+    if (seg) seg.dataset.xgIndex = String(Math.max(0, order.indexOf(mode)));
+    for (const radio of drawer.querySelectorAll('input[name="xg-theme-mode"]')) {
+      radio.checked = radio.value === mode;
+    }
+    const glassToggle = drawer.querySelector('[data-xg-glass-switch]');
+    if (glassToggle) glassToggle.checked = enabled;
+  }
+
   function refresh() {
     if (site !== 'home') enabled = readPreference();
     paint();
+    syncDrawerControls();
   }
+
   function translate() {
     if (!nav) return;
     const en = root.lang.startsWith('en');
@@ -97,6 +155,117 @@
       link.title = en ? label : ({ bili: 'B 站字幕提取', progress: '进度 · Progress', farm: 'AI Farm 演示' }[id] || label);
     }
   }
+
+  async function openDrawer(triggerEl) {
+    if (!drawer) mountDrawer();
+    activeTrigger = triggerEl || document.activeElement;
+    syncDrawerControls();
+    if (!drawer.open) drawer.showModal();
+    requestAnimationFrame(() => { drawer.dataset.expanded = 'true'; });
+    if (!reduced.matches) {
+      import(new URL(`motion.js${asset.search}`, asset).href).then(({ mountNullWave }) => {
+        if (!drawerWave) drawerWave = mountNullWave(drawer, { axis: 'x', distance: 320 });
+        else drawerWave.replay();
+      }).catch(() => {});
+    }
+  }
+
+  function closeDrawer() {
+    if (!drawer?.open) return;
+    delete drawer.dataset.expanded;
+    if (reduced.matches) {
+      drawer.close();
+      return;
+    }
+    setTimeout(() => { if (drawer.open) drawer.close(); }, 180);
+  }
+
+  function mountDrawer() {
+    if (drawer || document.getElementById('xg-settings')) return;
+    drawer = document.createElement('dialog');
+    drawer.id = 'xg-settings';
+    drawer.setAttribute('aria-labelledby', 'xg-settings-title');
+    drawer.innerHTML = `
+      <div class="xg-drawer-head" data-xg-rig>
+        <h2 id="xg-settings-title">外观与偏好</h2>
+        <button type="button" class="xg-drawer-close" aria-label="关闭设置">×</button>
+      </div>
+      <div class="xg-drawer-body">
+        <fieldset class="xg-drawer-group" data-xg-rig>
+          <legend>配色方案</legend>
+          <div class="xg-seg" data-xg-theme-seg data-xg-index="0">
+            <label><input type="radio" name="xg-theme-mode" value="auto"><span>跟随系统</span></label>
+            <label><input type="radio" name="xg-theme-mode" value="light"><span>浅色</span></label>
+            <label><input type="radio" name="xg-theme-mode" value="dark"><span>深色</span></label>
+          </div>
+        </fieldset>
+        <div data-xg-rig>
+          <label class="xg-switch-row">
+            <span>Liquid Glass<small>跨站光学边缘与轻量折射材质</small></span>
+            <input type="checkbox" role="switch" class="xg-switch-input" aria-label="Liquid Glass" data-xg-glass-switch>
+          </label>
+        </div>
+        <div data-xg-settings-extra></div>
+      </div>
+    `;
+    drawer.querySelector('.xg-drawer-close').addEventListener('click', closeDrawer);
+    drawer.addEventListener('change', event => {
+      const target = event.target;
+      if (target.name === 'xg-theme-mode') applyThemeMode(target.value);
+      else if (target.hasAttribute('data-xg-glass-switch')) setGlassPreference(target.checked);
+    });
+    drawer.addEventListener('cancel', event => {
+      if (reduced.matches) return;
+      event.preventDefault();
+      closeDrawer();
+    });
+    drawer.addEventListener('click', event => {
+      if (event.target !== drawer) return;
+      const r = drawer.getBoundingClientRect();
+      if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) {
+        closeDrawer();
+      }
+    });
+    drawer.addEventListener('close', () => {
+      delete drawer.dataset.expanded;
+      if (activeTrigger instanceof HTMLElement && activeTrigger.isConnected) {
+        activeTrigger.focus({ preventScroll: true });
+      }
+      activeTrigger = null;
+    });
+    document.body.append(drawer);
+    syncDrawerControls();
+  }
+
+  function mountSettingsTrigger() {
+    if (['home', 'about', 'blog', 'credits'].includes(site)) return;
+    mountDrawer();
+    const existing = [...document.querySelectorAll('[data-xg-settings-trigger]')];
+    if (existing.length) {
+      for (const btn of existing) {
+        btn.addEventListener('click', event => {
+          event.preventDefault();
+          openDrawer(btn);
+        });
+      }
+      return;
+    }
+    if (document.querySelector('.xg-settings-toggle')) return;
+    const slot = document.querySelector('[data-xg-settings-slot]');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'xg-settings-toggle';
+    if (!slot) btn.dataset.floating = '';
+    btn.title = '外观设置';
+    btn.setAttribute('aria-label', '外观设置');
+    btn.setAttribute('aria-haspopup', 'dialog');
+    btn.setAttribute('aria-controls', 'xg-settings');
+    btn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M10 3.4h4l.4 2.2 1.6.9 2.1-.7 2 3.5-1.7 1.5v1.9l1.7 1.5-2 3.5-2.1-.7-1.6.9-.4 2.3h-4l-.4-2.3-1.6-.9-2.1.7-2-3.5 1.7-1.5v-1.9L3.9 9.3l2-3.5L8 6.5l1.6-.9L10 3.4Z"/></svg>';
+    btn.addEventListener('click', () => openDrawer(btn));
+    if (slot) slot.append(btn);
+    else nav.after(btn);
+  }
+
   function mount() {
     if (native()) {
       observer.disconnect();
@@ -126,10 +295,21 @@
     const skip = document.querySelector('body > .skip-link');
     if (skip) skip.after(nav);
     else document.body.prepend(nav);
+    mountSettingsTrigger();
     updateLens();
   }
 
+  window.xiguaShell = {
+    getGlass: () => enabled,
+    setGlass: setGlassPreference,
+    getTheme: readThemeMode,
+    setTheme: applyThemeMode,
+    openSettings: openDrawer,
+  };
+
   root.dataset.xgSite = site;
+  const initialTheme = readThemeMode();
+  if (initialTheme !== 'auto' && !root.dataset.theme) root.dataset.theme = initialTheme;
   paint();
   publish(enabled);
   const observer = new MutationObserver(records => {
@@ -139,6 +319,7 @@
     }
     if (records.some(record => record.attributeName === 'lang')) translate();
     paint();
+    syncDrawerControls();
   });
   observer.observe(root, { attributes: true, attributeFilter: site === 'home'
     ? ['class', 'data-liquid-glass'] : ['data-theme', 'lang'] });
@@ -147,7 +328,7 @@
   system.addEventListener('change', paint);
   solid.addEventListener('change', updateLens);
   addEventListener('pageshow', refresh);
-  addEventListener('storage', event => { if (event.key === key || event.key === null) refresh(); });
+  addEventListener('storage', event => { if (event.key === key || event.key === themeKey || event.key === null) refresh(); });
   document.addEventListener('visibilitychange', () => document.hidden ? updateLens() : refresh());
   if (shared && !owner) {
     addEventListener('focus', refresh);

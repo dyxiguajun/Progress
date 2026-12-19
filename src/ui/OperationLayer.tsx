@@ -72,7 +72,7 @@ export function OperationLayer({open,source,kind='card',mode,children,onClosed}:
     if (localClosing.current || !sharedMotion.current || openRef.current || !node || !backdrop) return;
     localClosing.current = true;
     const style = getComputedStyle(backdrop);
-    const from={opacity:style.opacity,backdropFilter:style.backdropFilter}, rect=rectOf(node);
+    const from={opacity:style.opacity}, rect=rectOf(node);
     const opacity=getComputedStyle(node).opacity;
     const paint = materialPaint(material.current!, rect);
     clearMotion();
@@ -80,8 +80,8 @@ export function OperationLayer({open,source,kind='card',mode,children,onClosed}:
     place(rect);
     if (reduced) { finishClose(); return; }
     animate(material.current!, [paint, paint], 120);
-    backdrop.style.opacity='0';backdrop.style.backdropFilter='blur(0px)';
-    animate(backdrop, [from, {opacity:0, backdropFilter:'blur(0px)'}], 120);
+    backdrop.style.opacity='0';
+    animate(backdrop, [from, {opacity:0}], 120);
     animate(node,[{opacity,transform:'none'},{opacity:0,transform:'scale(.97)'}],120);
     timer.current=setTimeout(()=>{if(token!==generation.current)return;clearMotion();finishClose();},120);
   }
@@ -170,7 +170,7 @@ export function OperationLayer({open,source,kind='card',mode,children,onClosed}:
     const frameStyle = getComputedStyle(frame), backdropStyle = getComputedStyle(backdrop);
     const currentOpacity = frameStyle.opacity, currentShadow = frameStyle.filter;
     const currentPaint = materialPaint(content, currentFrame);
-    const currentBackdrop = { opacity: backdropStyle.opacity, backdropFilter: backdropStyle.backdropFilter };
+    const currentBackdrop = { opacity: backdropStyle.opacity };
     const page = Array.from(content.querySelectorAll<HTMLElement>('.modal-content')).find(n => !n.closest('.motion-outgoing')) ?? content;
     const pageOpacity = getComputedStyle(page).opacity;
     clearMotion();
@@ -188,12 +188,9 @@ export function OperationLayer({open,source,kind='card',mode,children,onClosed}:
     const delay = !entering && kind === 'search' && !reduced && !interrupted ? motionTokens.contentCover : 0;
     place(entering ? destination : currentFrame);
 
-    const blur = getComputedStyle(document.documentElement).getPropertyValue('--modal-blur').trim() || '8px';
-    const backdropTarget = { opacity: entering ? 1 : 0, backdropFilter: entering ? `blur(${kind === 'add' ? '3px' : blur})` : 'blur(0px)' };
-    Object.assign(backdrop.style, { ...backdropTarget, opacity: String(backdropTarget.opacity) });
-    animate(backdrop, reduced
-      ? [{ opacity: currentBackdrop.opacity }, { opacity: backdropTarget.opacity }]
-      : [currentBackdrop, backdropTarget], duration, delay);
+    const backdropTarget = { opacity: entering ? 1 : 0 };
+    backdrop.style.opacity = String(backdropTarget.opacity);
+    if (!reduced) animate(backdrop, [currentBackdrop, backdropTarget], duration, delay);
 
     if (entering && sourceElement) {
       sourceNode.current = sourceElement;

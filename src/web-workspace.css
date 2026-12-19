@@ -122,7 +122,49 @@
 :root[data-xg-site='progress'] .settings-row > strong { flex-shrink: 0; }
 :root[data-xg-site='progress'] .settings-row > span { color: var(--muted); font-size: var(--type-footnote); }
 :root[data-xg-site='progress'] .danger-panel { margin-top: 26px; }
-:root[data-xg-site='progress'] .field :is(input:not([type='checkbox']), select, textarea) { border-radius: 15px; font-size: max(16px, var(--type-body)); }
+:root[data-xg-site='progress']:not([data-platform='android']) {
+  & #root :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color']), select) {
+    min-width: 0;
+    max-width: 100%;
+    min-height: 46px;
+    padding-inline: 1.15rem;
+    border-radius: var(--xigua-radius-pill, 999px);
+    font-size: max(16px, var(--type-body));
+  }
+  & #root textarea { border-radius: 1.375rem; padding: .85rem 1.15rem; font-size: max(16px, var(--type-body)); }
+  & #root .password-control input { padding-inline-end: 3.25rem; }
+
+  & :is(.modal-actions, .hosted-account-form .hosted-account-actions, .advanced-details > .hosted-account-actions,
+        .hosted-account-form:has(> button:first-child + button:last-child),
+        .lifecycle-management .lifecycle-actions, .lifecycle-row-confirm) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+    gap: 10px;
+    & > :is(button, .button) {
+      width: 100%;
+      min-width: 44px;
+      min-height: 44px;
+      margin: 0;
+      padding-inline: 10px;
+      border-radius: var(--xigua-radius-pill, 999px);
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    @media (min-width: 340px) {
+      &:has(> button + button) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      & > button:nth-of-type(3):last-child { grid-column: 1 / -1; }
+    }
+  }
+  & :where(.topbar, .hosted-demo, .modal, .operation-material) :where(button, a.button) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  & .modal::backdrop, & .operation-backdrop {
+    background: light-dark(rgb(14 28 34 / 46%), rgb(4 10 15 / 66%));
+  }
+  & #xg-settings::backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
 :root[data-xg-site='progress'] .field { min-width: 0; }
 :root[data-xg-site='progress'] .editor-steps .active { font-weight: 650; }
 :root[data-xg-site='progress'] .editor-steps i { width: 26px; height: 26px; }
@@ -166,8 +208,8 @@
   background-color: var(--xg-pane);
 }
 /* Overlaying text on another text layer needs a much denser tint. */
-:root[data-xg-site='progress'][data-liquid-glass] :is(.modal, .operation-material, .card-context, .hosted-account-popover, .toast) {
-  background-color: color-mix(in srgb, var(--xg-pane) 15%, light-dark(#f8fbfb,#121f26));
+:root[data-xg-site='progress']:not([data-platform='android']) :is(.modal, .operation-material, .card-context, .hosted-account-popover, .toast) {
+  background-color: light-dark(rgb(248 251 251 / 96%), rgb(18 31 38 / 96%));
 }
 :root[data-xg-site='progress'][data-liquid-glass] .button.primary:enabled {
   background-image: linear-gradient(165deg, #fff3, transparent 55%, #0001);

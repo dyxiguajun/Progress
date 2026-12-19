@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, CalendarDays, ChevronRight, FileInput, FileOutput, Plus } from 'lucide-react';
+import { Bell, CalendarDays, ChevronRight, FileInput, FileOutput, Plus, Trash2 } from 'lucide-react';
 import {
   actionDate, dateFields, daysBetween, deadlineDate, isAutomatic, isLifecycleDate, lifecycleStatus, lifecycleTimeline, localDay, occurrenceAt,
   newLifecycleItem, priorities, readLifecycleImport, readLifecycleItem, recurrenceModes, renewalModes, verificationStates,
@@ -10,6 +10,7 @@ import { download } from '../core/storage';
 import { uid } from '../core/model';
 import { Modal } from './shared';
 import { dateLabels, displayMoney, errorText, LifecycleEdit, LifecycleResolve, priorityLabels, recurrenceLabels, renewalLabels, titleForOutcome, verificationLabels } from './LifecycleForms';
+import { EXIT_DURATION, motionTokens } from './motion';
 import './lifecycle.css';
 
 const filters = [
@@ -88,10 +89,37 @@ function LifecyclePeriod({ card }: { card: Card }) {
   </div>;
 }
 
+function DeleteActions({ busy, cancel, confirm }: { busy: boolean; cancel: () => void; confirm: () => void }) {
+  return <>
+    {/* Modal captures bare 取消 as a request to close the whole dialog. */}
+    <button type="button" className="button secondary" disabled={busy} onClick={cancel}>取消<span hidden>删除</span></button>
+    <button type="button" className="button secondary danger" disabled={busy} onClick={confirm}>确认删除</button>
+  </>;
+}
+
+export async function collapseLifecycleRows(rows: HTMLElement[]) {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  await Promise.allSettled(rows.map(async row => {
+    const content = row.firstElementChild;
+    if (!content || !row.animate) return;
+    const height = row.getBoundingClientRect().height;
+    const drop = content.animate([
+      { transform: 'translateY(0)', opacity: 1 },
+      { transform: 'translateY(18px)', opacity: 0 },
+    ], { duration: motionTokens.surfaceResize, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' });
+    const collapse = row.animate([{ height: height + 'px' }, { height: '0px' }], {
+      delay: motionTokens.surfaceResize, duration: EXIT_DURATION,
+      easing: motionTokens.easeOut, fill: 'forwards',
+    });
+    await Promise.allSettled([drop.finished, collapse.finished]);
+  }));
+}
+
 function LifecycleDetails({ card, close, edit, resolve, command }: {
   card: Card; close: () => void; edit: () => void; resolve: (id: string) => void; command: (command: LifecycleCommand) => Promise<void>;
 }) {
   const { item, primary, status, cycles } = card;
+  const android = typeof document !== 'undefined' && document.documentElement.dataset.platform === 'android';
   const dates = primary?.dates ?? item.dates;
   const [confirmDelete, setConfirmDelete] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const history = cycles.flatMap(cycle => [
@@ -153,14 +181,21 @@ function LifecycleDetails({ card, close, edit, resolve, command }: {
         <li key={`${rule.anchor}:${rule.days}`}>{dateLabels[rule.anchor]}{rule.days ? `前 ${rule.days} 天` : '当天'}{!item.dates[rule.anchor] && ' · 缺少基准日期'}</li>)}</ul> : <p className="lifecycle-muted">暂无规则</p>}</section>
       <details className="advanced-details lifecycle-management">
         <summary>事项管理</summary>
-        <div className="lifecycle-actions">
+        {confirmDelete && !android ? <div className="xg-null-rig lifecycle-delete" data-delete-id={item.id}>
+          <div>
+            <p>将永久删除该事项、处理历史和提醒。</p>
+            <div className="lifecycle-actions">
+              <DeleteActions busy={busy} cancel={() => setConfirmDelete(false)} confirm={() => void run({ action: 'delete', id: item.id })}/>
+            </div>
+          </div>
+        </div> : <div className="lifecycle-actions">
           {item.management !== 'archived' && <button className="button secondary" disabled={busy} onClick={() => void run({ action: 'manage', id: item.id, management: 'archived' })}>归档</button>}
           <button className="button secondary" disabled={busy} onClick={() => void run({ action: 'manage', id: item.id, management: item.management === 'active' ? 'paused' : 'active' })}>
             {item.management === 'active' ? '暂停' : '重新激活'}
           </button>
           <button className="button secondary danger" disabled={busy} onClick={() => setConfirmDelete(true)}>删除</button>
-        </div>
-        {confirmDelete && <div className="lifecycle-delete"><p>将永久删除该事项、处理历史和提醒。</p><div className="lifecycle-actions">
+        </div>}
+        {android && confirmDelete && <div className="lifecycle-delete"><p>将永久删除该事项、处理历史和提醒。</p><div className="lifecycle-actions">
           <button className="button secondary" disabled={busy} onClick={() => setConfirmDelete(false)}>保留事项</button>
           <button className="button secondary danger" disabled={busy} onClick={() => void run({ action: 'delete', id: item.id })}>确认删除</button>
         </div></div>}
@@ -181,6 +216,9 @@ export function LifecyclePanel({ account }: { account?: string }) {
   const [selection, select] = useState<string>(), [edit, setEdit] = useState<{ initial: ItemInput; existing: boolean }>();
   const [resolution, setResolution] = useState<string>(), [imported, setImported] = useState<LifecycleImport>();
   const [importError, setImportError] = useState(''), [reminderHistory, setReminderHistory] = useState(false), [busy, setBusy] = useState(false);
+  const android = typeof document !== 'undefined' && document.documentElement.dataset.platform === 'android';
+  const [deleting, setDeleting] = useState<string>();
+  const panel = useRef<HTMLElement>(null);
   const fileInput = useRef<HTMLInputElement>(null), request = useRef(0), writing = useRef(false);
 
   async function refresh() {
@@ -222,6 +260,11 @@ export function LifecyclePanel({ account }: { account?: string }) {
     request.current++;
     try {
       const result = await saveLifecycle(account, book.revision, change);
+      if (!android && change.action === 'delete') {
+        const rows = Array.from(panel.current?.querySelectorAll<HTMLElement>('[data-delete-id]') ?? []);
+        await collapseLifecycleRows(rows.filter(row => row.dataset.deleteId === change.id));
+        setDeleting(undefined);
+      }
       setBook(result);
       setNow(new Date());
       setError('');
@@ -285,7 +328,7 @@ export function LifecyclePanel({ account }: { account?: string }) {
     setEdit({ initial: item ? readLifecycleItem(item) : newLifecycleItem(uid()), existing: Boolean(item) });
   }
 
-  return <section className="lifecycle-panel" aria-label="控制面板">
+  return <section ref={panel} className="lifecycle-panel" aria-label="控制面板">
     <div className="lifecycle-top">
       <div className="lifecycle-date"><CalendarDays size={17}/><time dateTime={localDay(now)}>{localDay(now)}</time><span>洛杉矶</span></div>
       <div className="lifecycle-actions">
@@ -301,7 +344,7 @@ export function LifecyclePanel({ account }: { account?: string }) {
           <div key={label} data-warning={label === '已逾期' && count > 0}><dt>{label}</dt><dd>{count}</dd></div>)}
       </dl>
       <nav className="lifecycle-tabs" aria-label="事项视图">
-        {filters.map(([value, label]) => <button type="button" key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>
+        {filters.map(([value, label]) => <button type="button" key={value} aria-pressed={filter === value} onClick={() => { setDeleting(undefined); setFilter(value); }}>
           {value === 'reminders' && <Bell size={15}/>} {label}{value === 'reminders' && reminderInbox > 0 && <span>{reminderInbox}</span>}
         </button>)}
       </nav>
@@ -328,14 +371,31 @@ export function LifecyclePanel({ account }: { account?: string }) {
         </li>)}</ul>
         {!reminders.length && <p className="lifecycle-empty">{reminderHistory ? '暂无已读提醒' : '暂无未读提醒'}</p>}
       </> : <>
-        <ul className="lifecycle-list">{visible.map(card => <li key={card.item.id}>
-          <button className="lifecycle-list-row" onClick={() => select(card.item.id)}>
-            <div><strong>{card.item.name}</strong><small>{(filter === 'verify' ? card.item.missing || verificationLabels[verificationStates.indexOf(card.item.verification)] : currentDescription(card)) || (card.item.provider !== card.item.name ? card.item.provider : '') || card.item.category}</small>
-              {filter === 'recurring' && card.next && <small>下一周期 · {deadlineDate(card.next.dates) ?? actionDate(card.next.dates)}</small>}
-            </div>
-            <span className="lifecycle-status" data-state={card.status}>{statuses[card.status]}</span><ChevronRight size={16}/>
-          </button>
-        </li>)}</ul>
+        <ul className="lifecycle-list">{visible.map(card => {
+          const id = card.item.id;
+          const openItem = (
+            <button className="lifecycle-list-row" onClick={() => select(card.item.id)}>
+              <div><strong>{card.item.name}</strong><small>{(filter === 'verify' ? card.item.missing || verificationLabels[verificationStates.indexOf(card.item.verification)] : currentDescription(card)) || (card.item.provider !== card.item.name ? card.item.provider : '') || card.item.category}</small>
+                {filter === 'recurring' && card.next && <small>下一周期 · {deadlineDate(card.next.dates) ?? actionDate(card.next.dates)}</small>}
+              </div>
+              <span className="lifecycle-status" data-state={card.status}>{statuses[card.status]}</span><ChevronRight size={16}/>
+            </button>
+          );
+          if (android) return <li key={id}>{openItem}</li>;
+          return <li key={id} className="xg-null-rig" data-delete-id={id}>
+            {deleting === id ? <div className="lifecycle-row-confirm">
+              <strong>永久删除「{card.item.name}」及其历史和提醒？</strong>
+              <DeleteActions busy={busy} cancel={() => setDeleting(undefined)} confirm={() => {
+                void command({ action: 'delete', id }).catch(cause => setError(errorText(cause, '无法删除，请重试。')));
+              }}/>
+            </div> : <div className="lifecycle-managed-row">
+              {openItem}
+              <button className="icon-button danger" aria-label={`删除 ${card.item.name}`} disabled={busy} onClick={() => setDeleting(id)}>
+                <Trash2 size={17}/>
+              </button>
+            </div>}
+          </li>;
+        })}</ul>
         {!visible.length && <div className="lifecycle-empty">
           <p>{!cards.length ? '还没有事项' : filter === 'priority' ? '当前没有需要处理的事项' : '此视图暂无事项'}</p>
           {!!cards.length && filter === 'priority' && <button className="text-button" onClick={() => setFilter('all')}>查看全部事项</button>}

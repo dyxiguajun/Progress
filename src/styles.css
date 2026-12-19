@@ -427,10 +427,10 @@ nav { display: grid; gap: 6px; }
 @keyframes surface-enter {from {opacity:0;transform:translateY(8px) scale(.985);}to {opacity:1;transform:none;}}
 @keyframes surface-exit {from {opacity:1;transform:none;}to {opacity:0;transform:translateY(4px) scale(.99);}}
 @keyframes popover-enter {from {opacity:0;transform:translateY(-4px) scale(.96);}to {opacity:1;transform:none;}}
-@keyframes veil-enter {from {background:#111e3000;backdrop-filter:blur(0);}to {background:var(--modal-dim);backdrop-filter:blur(var(--modal-blur));}}
-@keyframes veil-exit {from {background:var(--modal-dim);backdrop-filter:blur(var(--modal-blur));}to {background:#111e3000;backdrop-filter:blur(0);}}
-@keyframes shade-enter {from {opacity:0;backdrop-filter:blur(0);}to {opacity:1;backdrop-filter:blur(var(--context-blur));}}
-@keyframes shade-exit {from {opacity:1;backdrop-filter:blur(var(--context-blur));}to {opacity:0;backdrop-filter:blur(0);}}
+@keyframes veil-enter { from { opacity: 0; } to { opacity: 1; } }
+@keyframes veil-exit { from { opacity: 1; } to { opacity: 0; } }
+@keyframes shade-enter { from { opacity: 0; } to { opacity: 1; } }
+@keyframes shade-exit { from { opacity: 1; } to { opacity: 0; } }
 @keyframes affordance-enter {from {opacity:0;scale:.85;}to {opacity:1;scale:1;}}
 @keyframes card-settle {from {transform:scale(1.015);}to {transform:scale(1);}}
 @media (prefers-reduced-motion:reduce) {.grid-slot.is-active .card-icon,.button:active:enabled,.icon-button:active:enabled,.search-trigger:active,.segmented button:active {scale:1;rotate:none;}.modal.is-leaving,.popover.is-leaving,.card-context.is-leaving {opacity:0;}.grid-slot.is-settling>.grid-widget>.progress-card {animation:none!important;} }
