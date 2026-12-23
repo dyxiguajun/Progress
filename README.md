@@ -53,4 +53,4 @@ Read the [contribution guide](CONTRIBUTING.md) and [testing guide](docs/TESTING.
 
 ## License and credits
 
-Original code is under [MIT](LICENSE). The illustrations by David Revoy and Tyson Tan and the bundled Inter and Noto Sans SC fonts have their own licenses. See **设置 → 壁纸与字体署名** in the app or the [third-party notices](THIRD_PARTY_NOTICES.md) for sources and terms.
+Original code is licensed under [MIT + NO CLAUDE (MITNC-1.0)](LICENSE). The illustrations by David Revoy and Tyson Tan and the bundled Inter and Noto Sans SC fonts have their own licenses. See **设置 → 壁纸与字体署名** in the app or the [third-party notices](THIRD_PARTY_NOTICES.md) for sources and terms.

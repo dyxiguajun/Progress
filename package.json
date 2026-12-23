@@ -1,6 +1,7 @@
 {
   "name": "progress-app",
   "private": true,
+  "license": "SEE LICENSE IN LICENSE",
   "version": "0.6.5",
   "type": "module",
   "scripts": {

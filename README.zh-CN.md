@@ -53,4 +53,4 @@ pnpm dev
 
 ## 许可与致谢
 
-项目自有代码采用 [MIT](LICENSE)。David Revoy 和 Tyson Tan 的插画，以及内置的 Inter、Noto Sans SC 字体均保留各自的许可。来源和许可条款见应用内「设置 → 壁纸与字体署名」或[第三方声明](THIRD_PARTY_NOTICES.md)。
+项目自有代码采用 [MIT + NO CLAUDE (MITNC-1.0)](LICENSE)。David Revoy 和 Tyson Tan 的插画，以及内置的 Inter、Noto Sans SC 字体均保留各自的许可。来源和许可条款见应用内「设置 → 壁纸与字体署名」或[第三方声明](THIRD_PARTY_NOTICES.md)。
