@@ -2,7 +2,7 @@
 
 [English](DEVELOPMENT.md) · [文档索引](README.md)
 
-本文面向 Progress v0.6.5 的开源开发者，说明如何运行项目、定位代码、接入数据和验证改动。架构细节见 [Architecture](ARCHITECTURE.md)，组件与源码扩展见 [Extending Progress](EXTENDING.md)，回归流程见 [Testing](TESTING.md)。
+本文面向 Progress v0.6.5 的开发者，说明如何运行项目、定位代码、接入数据和验证改动。架构细节见 [Architecture](ARCHITECTURE.md)，组件与源码扩展见 [Extending Progress](EXTENDING.md)，回归流程见 [Testing](TESTING.md)。
 
 ## 从克隆到运行
 
