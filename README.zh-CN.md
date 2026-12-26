@@ -22,7 +22,7 @@
 
 打开在线版后点「查看示例」，可以先看看卡片填好后的样子。自己建工作区时，可以从手动目标、倒计时或 HTTP 接口开始。卡片可以拖动、缩放和分组，手机和桌面各自保存布局。
 
-这是仍在开发中的 Web 版，手机上也可以通过浏览器使用。
+仓库提供 Web 版，手机上也可以通过浏览器使用。[Chrome 扩展发布页](https://github.com/dyxiguajun/Progress/releases/tag/chrome-v0.6.5)提供的是可选的后台采集扩展，不是面板安装包。
 
 ## 使用面板
 
@@ -32,9 +32,9 @@
 
 ## 接入自己的数据
 
-工作区保存在设备上，可以通过导入和导出迁移。[PDM 文档](docs/PDM.md)有接入 JSON 接口的例子。启用[可选的 Chrome 扩展](docs/Chrome_Background.md)后，只要 Chrome 还在运行，就能继续轮询已授权的数据源。
+浏览器为不同站点和端口分别保存工作区。可在「设置 → 数据迁移」中导出和导入卡片。已保存的连接凭据和网络授权不会随文件迁移，导入后需要重新授权。向他人分享前，请先检查接口地址是否包含私人信息。
 
-用 `pnpm desktop` 可同时启动面板和本地代理。Codex 配额卡片需要该代理，以及已经登录的本机 Codex。静态托管的在线版提供 Web 界面。
+[PDM 文档](docs/PDM.md)有接入 JSON 接口的例子。如需在关闭面板后继续轮询已授权的数据源，请安装 [Progress Background 扩展](docs/Chrome_Background.md)，并保持 Chrome 120 或更高版本运行。
 
 ## 本地运行
 
@@ -45,7 +45,9 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-打开 Vite 打印的地址。用 `pnpm test` 运行测试，或用 `pnpm build` 生成 `dist/`。本地代理、扩展打包和部署方式见[中文开发指南](docs/DEVELOPMENT.zh-CN.md)。
+打开 Vite 打印的地址（默认 `http://127.0.0.1:5173`）。也可改用 `pnpm desktop`，构建后自动在浏览器打开面板，默认端口为 `5180`。两种模式都提供 Codex 和设备配对所需的本地代理；在线版和 `pnpm preview` 不提供。读取本机 Codex 配额需先登录 Codex，再到 Progress 中确认账户。
+
+用 `pnpm test` 运行测试，或用 `pnpm build` 生成 `dist/`。本地代理、扩展打包和部署方式见[中文开发指南](docs/DEVELOPMENT.zh-CN.md)。
 
 ## 参与贡献
 

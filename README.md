@@ -22,7 +22,7 @@
 
 Open the demo and choose **查看示例** to see a workspace filled with sample cards. Start your own with a manual goal, a countdown, or a value from an HTTP endpoint. You can resize and group cards and use different layouts on your phone and desktop.
 
-This checkout is the early-development Web edition. It can be used on mobile in a browser.
+This repository contains the Web edition, which also runs in a mobile browser. The [Chrome extension release](https://github.com/dyxiguajun/Progress/releases/tag/chrome-v0.6.5) is an optional add-on, not an installer for the dashboard.
 
 ## Using the dashboard
 
@@ -32,9 +32,9 @@ This checkout is the early-development Web edition. It can be used on mobile in 
 
 ## Use your own data
 
-Workspace data lives on your device. Use import and export to move it between installations. The [PDM guide](docs/PDM.md) shows how to connect a JSON endpoint. The optional [Chrome extension](docs/Chrome_Background.md) can keep polling an approved source while Chrome is running.
+Your browser stores a separate workspace for each site and port. Use **设置 → 数据迁移** to export and import your cards. Saved connection credentials and network permissions stay on the original device. Reauthorize connections after importing, and check endpoint URLs before sharing an export.
 
-Use `pnpm desktop` to start the local agent with the dashboard. The Codex quota card needs that agent and a signed-in Codex installation. The hosted demo serves the web interface.
+The [PDM guide](docs/PDM.md) shows how to connect a JSON endpoint. To keep polling an approved source after closing the dashboard, install [Progress Background](docs/Chrome_Background.md) and keep Chrome 120 or newer running.
 
 ## Run locally
 
@@ -45,7 +45,9 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open the address printed by Vite. Run `pnpm test` for the test suite or `pnpm build` to create `dist/`. See the [developer guide](docs/DEVELOPMENT.md) for local agents, extension builds, and host configuration.
+Open the address printed by Vite (default `http://127.0.0.1:5173`). Alternatively, `pnpm desktop` builds the dashboard and opens it in your browser on port `5180` by default. Both modes include the local agent for Codex and device pairing. The hosted demo and `pnpm preview` do not. To read local Codex usage, sign in to Codex on this computer and confirm the account in Progress.
+
+Run `pnpm test` for the test suite or `pnpm build` to create `dist/`. See the [developer guide](docs/DEVELOPMENT.md) for local agents, extension builds, and host configuration.
 
 ## Contributing
 
