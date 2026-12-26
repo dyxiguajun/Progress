@@ -13,10 +13,23 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/workspace.webp" alt="Progress example workspace with a semester tracker, a file transfer, a quota ring, and a countdown" width="780">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/workspace-dark.webp">
+    <img src="docs/images/workspace.webp" alt="Six sample cards: semester progress, file transfer, quota, holiday countdown, NAS storage and a reading goal" width="800">
+  </picture>
 </p>
 
-<p align="center"><sub>Screenshot artwork: <a href="https://krita.org/en/about/mascot/">Kiki with a Parasol</a> · Tyson Tan · <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a> (cropped and tinted; screenshot shared under the same license).</sub></p>
+<p align="center"><sub>Built-in examples, not live data · <a href="docs/images/workspace.webp">Light</a> / <a href="docs/images/workspace-dark.webp">Dark</a></sub></p>
+
+<details>
+<summary>Wallpaper credits</summary>
+
+- **Light:** [Kiki with a Parasol](https://krita.org/en/about/mascot/) by Tyson Tan. The artwork and this screenshot are shared under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+- **Dark:** [Full Moon](https://commons.wikimedia.org/wiki/File:Pepper%26Carrot_full_moon.jpg) by David Revoy, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+Both illustrations are cropped and tinted for the dashboard.
+
+</details>
 
 ## About Progress
 

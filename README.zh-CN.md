@@ -13,10 +13,23 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/workspace.webp" alt="Progress 示例工作区，包含学期进度、文件传输、配额圆环和倒计时" width="780">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/workspace-dark.webp">
+    <img src="docs/images/workspace.webp" alt="六张示例卡片：学期进度、文件传输、配额、假期倒计时、NAS 存储空间和阅读计划" width="800">
+  </picture>
 </p>
 
-<p align="center"><sub>截图插画: <a href="https://krita.org/en/about/mascot/">Kiki with a Parasol</a> · Tyson Tan · <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a> （裁切及调色，截图按相同许可分享）。</sub></p>
+<p align="center"><sub>内置示例，非实时数据 · <a href="docs/images/workspace.webp">浅色</a> / <a href="docs/images/workspace-dark.webp">深色</a></sub></p>
+
+<details>
+<summary>截图壁纸与许可</summary>
+
+- **浅色**：[Kiki with a Parasol](https://krita.org/en/about/mascot/)，作者 Tyson Tan。插画及此张截图均按 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) 分享。
+- **深色**：[Full Moon](https://commons.wikimedia.org/wiki/File:Pepper%26Carrot_full_moon.jpg)，作者 David Revoy，采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。
+
+两幅插画均经裁切和调色。
+
+</details>
 
 ## 关于 Progress
 
