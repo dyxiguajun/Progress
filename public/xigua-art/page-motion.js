@@ -58,7 +58,7 @@ export function mountPageMotion(selector, { enter = false } = {}) {
 
   function arrive(resume) {
     cancel();
-    if (!canPlay() || !Element.prototype.animate) return;
+    if (!canPlay() || (!resume && root.hasAttribute('data-xg-slide')) || !Element.prototype.animate) return;
     const style = getComputedStyle(root);
     const time = token => parseFloat(style.getPropertyValue('--xigua-motion-' + token));
     const duration = time(resume ? 'panel' : 'enter');
@@ -93,7 +93,7 @@ export function mountPageMotion(selector, { enter = false } = {}) {
     // that deliberately opts out (notably the dedicated Home ↔ About avatar flight).
     transition.ready.catch(() => {});
     const destination = event.activation?.entry?.url;
-    if (!canPlay() || (destination && new URL(destination).pathname.includes('/About/'))) {
+    if (!canPlay() || root.hasAttribute('data-xg-leave') || (destination && new URL(destination).pathname.includes('/About/'))) {
       transition.skipTransition();
       return;
     }

@@ -2,6 +2,40 @@
 @media (prefers-reduced-motion: no-preference) {
   @view-transition { navigation: auto; }
 
+  /* Tab changes move the foreground as one plane. Leave the wallpaper, rail,
+     scroll containers and dialog top layer in their own coordinate systems. */
+  :root:is([data-xg-slide], [data-xg-leave]) {
+    overflow-x: clip;
+    --travel: clamp(52px, 14vw, 156px);
+    --approach: var(--travel);
+    --shift: clamp(-30px, -3vw, -12px);
+  }
+  :root[data-xg-slide="prev"] { --approach: calc(-1 * var(--travel)); }
+  :root[data-xg-leave="prev"] { --shift: clamp(12px, 3vw, 30px); }
+  :root:is([data-xg-slide], [data-xg-leave]) :is(
+    #main, .home-toolbar, .reader-bar, .site-footer, .farm-page,
+    .shell[data-xg-wave], #root > :is(.hosted-demo:not(.hosted-state), .app-shell)
+  ) {
+    transition: translate 255ms cubic-bezier(.2,.7,.2,1), opacity 230ms ease;
+  }
+  :root[data-xg-slide]:not([data-xg-landed]) :is(#main, .home-toolbar, .reader-bar, .site-footer,
+    .farm-page, .shell[data-xg-wave], #root > :is(.hosted-demo:not(.hosted-state), .app-shell)) {
+    animation: xg-glide-in 380ms cubic-bezier(.2,.76,.18,1) backwards;
+  }
+  :root[data-xg-leave] :is(#main, .home-toolbar, .reader-bar, .site-footer,
+    .farm-page, .shell[data-xg-wave], #root > :is(.hosted-demo:not(.hosted-state), .app-shell)) {
+    translate: var(--shift) 0; opacity: .9;
+  }
+  :root[data-xg-slide] :is(.grid > .xg-null-slot, .shell [data-xg-slot], .hosted-demo-grid) > .xg-null-rig {
+    animation: none;
+  }
+  @keyframes xg-glide-in { from { translate: var(--approach) 0; opacity: .24; } }
+  @media (width >= 1024px) {
+    :root[data-xg-slide]:not([data-xg-landed]) :is(.search-rail, .settings-toggle) {
+      animation: xg-glide-in 380ms cubic-bezier(.2,.76,.18,1) backwards;
+    }
+  }
+
   :root { --xg-step: clamp(12px, 1.6vw, 24px); }
   :root[data-xg-back] { --xg-step: clamp(-24px, -1.6vw, -12px); }
 

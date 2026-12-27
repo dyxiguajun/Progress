@@ -27,8 +27,36 @@
     ['bili', '字幕', 'CC', `https://bili.${domain}/`, 'M5 4h14a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3ZM6 12h2m4 0h6M6 16h7m3 0h2'],
     ['progress', '进度', 'Progress', `https://progress.${domain}/`, 'M4 19v-5m5 5V8m6 11V4m5 15v-9'],
     ['farm', 'AI Farm', 'AI Farm', shared || base === home ? `https://ai-farm.${domain}/` : base + 'ai-farm/', 'M12 21v-7M4 21h16M12 17C12 9 7 8 2 8c0 6 3 9 10 9Zm0-4c0-7 3-10 10-10 0 7-4 10-10 10Z'],
-    ['about', '关于', 'About', base + 'About/', 'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21a8 7 0 0 1 16 0'],
   ];
+  const index = id => pages.findIndex(page => page[0] === id);
+  const here = index(site);
+  // Several origins send no referrer. A short, client-only fragment carries
+  // just the tab position. Never forward paths, identifiers or form values.
+  const hint = /^#xg-from-([0-4])-(\d{13})$/.exec(location.hash);
+  if (hint) {
+    try { history.replaceState(history.state, '', location.pathname + location.search); } catch {}
+  }
+  function incoming(from) {
+    if (from < 0 || here < 0 || from === here || reduced.matches) return;
+    root.dataset.xgSlide = here > from ? 'next' : 'prev';
+  }
+  if (hint) incoming(Number(hint[1]));
+  document.addEventListener('animationend', event => {
+    if (event.animationName === 'xg-glide-in') root.dataset.xgLanded = '';
+  });
+  let selection, departed = -1;
+  function select(position) {
+    if (!selection) return;
+    selection.style.setProperty('--selected', position < 0 ? 0 : 1);
+    if (position >= 0) selection.style.setProperty('--tab', position);
+  }
+  function resumeSelection(from, elapsed) {
+    if (!selection || reduced.matches || from <= 0 || here <= 0 || from === here ||
+        elapsed < 0 || elapsed >= 350 || !selection.animate) return;
+    const slide = selection.animate([from, here].map(tab => ({ transform: `translateX(${100 * tab}%)` })),
+      { id: 'xg-handoff', duration: 350, easing: 'cubic-bezier(.22,.78,.2,1)' });
+    slide.currentTime = elapsed;
+  }
 
   function readShared() {
     if (!shared) return null;
@@ -281,9 +309,14 @@
     nav = document.createElement('nav');
     nav.id = 'xg-nav';
     // Only introduce the strip when leaving Home, not on every tab switch.
-    if ((owner && document.referrer === home) || location.hash === '#from-home') {
+    if (hint ? hint[1] === '0' : owner && document.referrer === home) {
       nav.dataset.dock = '';
     }
+    selection = document.createElement('span');
+    selection.className = 'xg-selection';
+    selection.setAttribute('aria-hidden', 'true');
+    select(here);
+    nav.append(selection);
     for (const [id, , , href, path] of pages) {
       const link = document.createElement('a');
       link.dataset.xgLink = id;
@@ -308,6 +341,7 @@
     const skip = document.querySelector('body > .skip-link');
     if (skip) skip.after(nav);
     else document.body.prepend(nav);
+    if (hint) resumeSelection(Number(hint[1]), Date.now() - Number(hint[2]));
     mountSettingsTrigger();
     updateLens();
   }
@@ -331,9 +365,9 @@
     if (!link || link.origin !== location.origin) return;
     // Only public, same-origin static files. Never prefetch a session, article or API.
     const files = {
-      '/About/': ['About/facet.css?v=tabs-1', 'About/facet.js?v=tabs-1', 'assets/xigua-art/shell.css?v=gray-1'],
-      '/blog/': ['assets/app.js?v=gray-1', 'assets/style.css?v=gray-1', 'assets/xigua-art/shell.css?v=gray-1'],
-      '/': ['assets/home-ui.css?v=tabs-1', 'assets/xigua-art/page-motion.css?v=tabs-1'],
+      '/About/': ['About/facet.css?v=solo-1', 'About/facet.js?v=solo-1'],
+      '/blog/': ['assets/app.js?v=slide-1', 'assets/style.css?v=slide-1', 'assets/xigua-art/shell.css?v=slide-1'],
+      '/': ['assets/home-ui.css?v=tabs-1', 'assets/xigua-art/page-motion.css?v=slide-1'],
     }[link.pathname];
     if (!files || warmed.has(link.pathname) || link.pathname === location.pathname) return;
     warmed.add(link.pathname);
@@ -351,10 +385,12 @@
     pending?.removeAttribute('data-waiting');
     pending?.removeAttribute('data-pending');
     pending = undefined;
+    delete root.dataset.xgLeave;
+    select(here);
   }
   function plainLink(event) {
     if (event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
-    const a = event.target.closest?.('#xg-nav a');
+    const a = event.target.closest?.('#xg-nav a, .links a.item');
     if (a && (!a.target || a.target === '_self') && !a.hasAttribute('download')) return a;
   }
   window.addEventListener('click', event => {
@@ -364,8 +400,12 @@
       event.preventDefault();
       return;
     }
+    const target = pages.findIndex(page => page[3] === link.href);
+    if (target < 0) return;
+    const changing = pending;
     settle();
     if (link.href === location.href && nav?.contains(link)) {
+      if (changing) window.stop();
       event.preventDefault();
       window.scrollTo({ top: 0, behavior: reduced.matches ? 'instant' : 'smooth' });
       return;
@@ -373,11 +413,31 @@
     if (link.origin === location.origin && link.pathname === location.pathname && link.search === location.search) return;
     pending = link;
     link.setAttribute('data-pending', '');
+    selection?.getAnimations().find(a => a.id === 'xg-handoff')?.cancel();
+    select(target);
+    if (here >= 0 && here !== target && !reduced.matches) {
+      root.dataset.xgLeave = target > here ? 'next' : 'prev';
+      const href = link.href;
+      link.hash = `xg-from-${here}-${Date.now()}`;
+      setTimeout(() => { link.href = href; }, 0);
+    }
     delay = setTimeout(() => link.setAttribute('data-waiting', ''), 180);
     expiry = setTimeout(settle, 12000);
   });
-  addEventListener('pagehide', settle);
-  addEventListener('pageshow', event => { if (event.persisted) settle(); });
+  addEventListener('pagehide', () => {
+    departed = pending ? pages.findIndex(page => page[3] === pending.href.split('#')[0]) : -1;
+    delete root.dataset.xgLanded;
+    delete root.dataset.xgSlide;
+    nav?.removeAttribute('data-dock');
+    settle();
+  });
+  addEventListener('pageshow', event => {
+    if (!event.persisted) return;
+    settle();
+    incoming(departed);
+    resumeSelection(departed, 0);
+    departed = -1;
+  });
   addEventListener('keydown', event => { if (event.key === 'Escape') settle(); });
   window.navigation?.addEventListener('navigate', event => {
     const target = pending;

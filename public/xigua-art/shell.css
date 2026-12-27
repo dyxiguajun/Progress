@@ -44,9 +44,9 @@
   transform: translateX(-50%);
   isolation: isolate;
   display: grid;
-  grid-template-columns: minmax(44px, 1fr) repeat(3, minmax(44px, 1fr)) minmax(44px, 1.18fr) minmax(44px, 1fr);
-  gap: 2px;
-  width: min(646px, calc(100% - 32px));
+  grid-template-columns: repeat(5, minmax(44px, 1fr));
+  gap: 0;
+  width: min(550px, calc(100% - 32px));
   height: 56px;
   margin: 0;
   padding: 5px;
@@ -88,15 +88,19 @@
   fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
 }
 #xg-nav a[data-xg-link="progress"] svg { stroke-width: 2.8; }
-#xg-nav [data-xg-home] { position: relative; margin-right: 6px; color: var(--xg-accent); }
+#xg-nav [data-xg-home] { color: var(--xg-accent); }
 #xg-nav [data-xg-home]::after {
-  content: ''; position: absolute; right: -4px; width: 1px; height: 22px;
+  content: ''; position: absolute; right: 0; width: 1px; height: 22px;
   background: currentColor; opacity: .21; pointer-events: none;
 }
 #xg-nav .xg-lift { display: grid; flex: none; }
-#xg-nav a[aria-current], #xg-nav a[data-pending] {
-  background: var(--xg-thumb); color: var(--xg-ink); box-shadow: var(--xg-thumb-shadow);
+#xg-nav a { position: relative; z-index: 1; }
+#xg-nav .xg-selection {
+  position: absolute; grid-area: 1 / 1 / 2 / 2; inset: 0; border-radius: inherit;
+  background: var(--xg-thumb); box-shadow: var(--xg-thumb-shadow); pointer-events: none;
+  transform: translateX(calc(100% * var(--tab))); opacity: var(--selected, 1);
 }
+#xg-nav a[aria-current], #xg-nav a[data-pending] { color: var(--xg-ink); }
 #xg-nav:has([data-pending]) a[aria-current]:not([data-pending]) {
   background: transparent; color: inherit; box-shadow: none;
 }
@@ -117,6 +121,7 @@
     transition: opacity 180ms ease, translate 250ms var(--settle), visibility 180ms;
   }
   #xg-nav[data-dock] { animation: xg-dock 320ms cubic-bezier(.19,.76,.24,1) backwards; }
+  #xg-nav .xg-selection { transition: transform 350ms cubic-bezier(.22,.78,.2,1), opacity 150ms ease; }
   #xg-nav a[data-waiting] .xg-lift::before { animation: xg-wait .78s linear infinite; }
   @keyframes xg-wait { to { transform: rotate(1turn); } }
   @keyframes xg-dock {
@@ -125,10 +130,10 @@
     to { translate: 0 0; scale: 1; }
   }
   #xg-nav a { transition: background-color .16s ease, color .16s ease, box-shadow .16s ease, scale 240ms var(--settle); }
-  #xg-nav a:active { scale: .94; transition-duration: 75ms; }
+  #xg-nav a:active { scale: .94; background-color: #8882; transition-duration: 75ms; }
   #xg-nav .xg-lift { transition: translate 280ms var(--settle); }
   #xg-nav svg { transition: rotate 330ms var(--settle), scale 240ms var(--settle); transform-origin: 50% 74%; }
-  #xg-nav [aria-current] svg { animation: xg-land 270ms cubic-bezier(.25,.68,.28,1) backwards; }
+  #xg-nav [data-pending] svg { animation: xg-land 270ms cubic-bezier(.25,.68,.28,1) backwards; }
   @keyframes xg-land {
     from { transform: translateY(-2px) rotate(-6deg) scale(.94); opacity: .8; }
     45% { transform: scale(1.09,.88); opacity: 1; }
@@ -136,13 +141,14 @@
     to { transform: none; }
   }
   @media (hover: hover) {
-    #xg-nav a:hover .xg-lift { translate: 0 -2px; }
-    #xg-nav a:hover svg { rotate: -8deg; scale: 1.12; }
-    #xg-nav [data-xg-home]:hover .xg-lift { translate: -3px 0; }
-    #xg-nav [data-xg-home]:hover svg { rotate: 0deg; }
+    #xg-nav a:hover:not([data-pending]) .xg-lift { translate: 0 -2px; }
+    #xg-nav a:hover:not([data-pending]) svg { rotate: -7deg; scale: 1.1; }
+    #xg-nav a[data-xg-home]:hover:not([data-pending]) .xg-lift { translate: -3px 0; }
+    #xg-nav a[data-xg-home]:hover:not([data-pending]) svg { rotate: 0deg; }
   }
   #xg-nav a:focus-visible .xg-lift { translate: 0 -2px; }
-  #xg-nav a:active svg { scale: .86; rotate: 0deg; transition-duration: 80ms; }
+  #xg-nav a[data-xg-link]:active:not([data-pending]) .xg-lift { translate: 0 1px; transition-duration: 75ms; }
+  #xg-nav a[data-xg-link]:active:not([data-pending]) svg { scale: .86; rotate: 0deg; transition-duration: 80ms; }
 }
 /* The lens is one thin, static crop, behind real selectable and focusable links. */
 :root[data-xg-site][data-liquid-glass] #xg-nav {
@@ -423,12 +429,13 @@ body:has(#home-settings[open], #xg-settings[open], .reading-settings[open], .sea
 @media (max-width: 640px) {
   :root[data-xg-site] { --xg-offset: max(10px, env(safe-area-inset-top, 0px)); --xg-top: calc(var(--xg-offset) + 68px); }
   #xg-nav { width: min(420px, calc(100% - 20px)); height: 56px; padding: 4px; gap: 0; font-size: 11px; border-radius: 25px; }
+  #xg-nav .xg-selection { border-radius: 20px; }
   #xg-nav a { flex-direction: column; gap: 3px; height: 46px; border-radius: 20px; }
   #xg-nav a:lang(en) { font-size: 10px; }
   #xg-nav svg { width: 17px; height: 17px; }
 }
 @media (max-width: 355px) {
-  #xg-nav { width: calc(100% - 12px); grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  #xg-nav { width: calc(100% - 12px); grid-template-columns: repeat(5, minmax(0, 1fr)); }
   #xg-nav [data-xg-home] { margin-right: 0; }
   #xg-nav [data-xg-home]::after { right: -1px; }
   #xg-nav a:lang(en) { font-size: 9px; }
