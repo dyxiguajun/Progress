@@ -1,5 +1,6 @@
 /* Shared geometry never depends on the active destination or its label width. */
 :root[data-xg-site] {
+  --xg-type: var(--xigua-font-sans, "Inter", "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "DengXian", system-ui, sans-serif);
   --xg-offset: max(15px, env(safe-area-inset-top, 0px));
   --xg-top: calc(var(--xg-offset) + 71px);
   --xg-ink: #14282a;
@@ -37,7 +38,7 @@
   transform: translateX(-50%);
   isolation: isolate;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.25fr) minmax(0, 1fr);
+  grid-template-columns: minmax(44px, 1fr) repeat(3, minmax(44px, 1fr)) minmax(44px, 1.18fr) minmax(44px, 1fr);
   gap: 2px;
   width: min(646px, calc(100% - 32px));
   height: 56px;
@@ -48,7 +49,7 @@
   background: #f9fafafa;
   color: var(--xg-ink);
   box-shadow: 0 2px 4px #0719370c, 0 9px 24px -9px #0b182439;
-  font: 600 14px/1.2 Inter, 'Noto Sans SC', 'PingFang SC', system-ui, sans-serif;
+  font: 600 14px/1.2 var(--xg-type, sans-serif);
   letter-spacing: 0;
   text-align: center;
   text-transform: none;
@@ -81,14 +82,48 @@
   fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
 }
 #xg-nav a[data-xg-link="progress"] svg { stroke-width: 2.8; }
+#xg-nav [data-xg-home] { position: relative; margin-right: 6px; color: var(--xg-accent); }
+#xg-nav [data-xg-home]::after {
+  content: ''; position: absolute; right: -4px; width: 1px; height: 22px;
+  background: currentColor; opacity: .21; pointer-events: none;
+}
+#xg-nav .xg-lift { display: grid; flex: none; }
 #xg-nav a[aria-current] { background: var(--xg-accent); color: var(--xg-on-accent); }
 #xg-nav a:focus-visible { outline: 2px solid var(--xg-accent); outline-offset: 1px; }
 @media (hover: hover) {
   #xg-nav a:not([aria-current]):hover { background-color: color-mix(in srgb, var(--xg-accent) 11%, transparent); }
 }
 @media (prefers-reduced-motion: no-preference) {
-  #xg-nav a { transition: background-color .16s ease, box-shadow .16s ease, scale .16s ease; }
-  #xg-nav a:active { scale: .96; }
+  #xg-nav {
+    --settle: cubic-bezier(.2,.8,.25,1.24);
+    transform-origin: 50% 0;
+    animation: xg-dock 360ms cubic-bezier(.19,.76,.24,1) backwards;
+    transition: opacity 180ms ease, translate 250ms var(--settle), visibility 180ms;
+  }
+  @keyframes xg-dock {
+    from { opacity: 0; translate: 0 -18px; scale: .94 .86; }
+    68% { opacity: 1; translate: 0 1px; scale: 1 1.014; }
+    to { translate: 0 0; scale: 1; }
+  }
+  #xg-nav a { transition: background-color .16s ease, box-shadow .16s ease, scale 240ms var(--settle); }
+  #xg-nav a:active { scale: .94; transition-duration: 75ms; }
+  #xg-nav .xg-lift { transition: translate 280ms var(--settle); }
+  #xg-nav svg { transition: rotate 330ms var(--settle), scale 240ms var(--settle); transform-origin: 50% 74%; }
+  #xg-nav [aria-current] svg { animation: xg-land 440ms 60ms cubic-bezier(.25,.68,.28,1) backwards; }
+  @keyframes xg-land {
+    from { transform: translateY(-7px) rotate(-12deg); opacity: 0; }
+    45% { transform: scale(1.09,.88); opacity: 1; }
+    72% { transform: translateY(-2px) rotate(3deg); }
+    to { transform: none; }
+  }
+  @media (hover: hover) {
+    #xg-nav a:hover .xg-lift { translate: 0 -2px; }
+    #xg-nav a:hover svg { rotate: -8deg; scale: 1.12; }
+    #xg-nav [data-xg-home]:hover .xg-lift { translate: -3px 0; }
+    #xg-nav [data-xg-home]:hover svg { rotate: 0deg; }
+  }
+  #xg-nav a:focus-visible .xg-lift { translate: 0 -2px; }
+  #xg-nav a:active svg { scale: .86; rotate: 0deg; transition-duration: 80ms; }
 }
 /* The lens is one thin, static crop, behind real selectable and focusable links. */
 :root[data-xg-site][data-liquid-glass] #xg-nav {
@@ -117,6 +152,8 @@
 :root[data-liquid-glass] #xg-nav a:active { box-shadow: inset 0 2px 6px #11223645, 0 1px 0 #fff7; }
 :root[data-facet-return] #xg-nav,
 body:has(#home-settings[open], #xg-settings[open], .reading-settings[open], .search-layer[data-open="true"], .search-layer[data-visible], .home-toolbar[inert]) :is(#xg-nav, .xg-settings-toggle[data-floating]) {
+  opacity: 0;
+  translate: 0 -10px;
   visibility: hidden;
   pointer-events: none;
 }
@@ -205,7 +242,7 @@ body:has(#home-settings[open], #xg-settings[open], .reading-settings[open], .sea
   background-image: var(--xg-sheen);
   color: var(--xg-ink);
   box-shadow: var(--xg-rim), 0 22px 54px -14px #06131f59;
-  font: 500 14px/1.45 Inter, 'Noto Sans SC', 'PingFang SC', system-ui, sans-serif;
+  font: 500 14px/1.45 var(--xg-type, sans-serif);
   overflow: hidden auto;
   overscroll-behavior: contain;
 }
@@ -383,8 +420,14 @@ body:has(#home-settings[open], #xg-settings[open], .reading-settings[open], .sea
   #xg-nav svg { width: 17px; height: 17px; }
 }
 @media (max-width: 355px) {
-  #xg-nav { width: calc(100% - 12px); }
+  #xg-nav { width: calc(100% - 12px); grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  #xg-nav [data-xg-home] { margin-right: 0; }
+  #xg-nav [data-xg-home]::after { right: -1px; }
   #xg-nav a:lang(en) { font-size: 9px; }
+}
+@media (max-width: 285px) {
+  #xg-nav { width: calc(100% - 6px); padding-inline: 2px; }
+  #xg-nav .xg-label { font-size: 9px; }
 }
 :root[data-xg-site="credits"] body { padding-top: var(--xg-top); }
 :root[data-xg-site="credits"] main { max-width: 1120px; }

@@ -28,6 +28,10 @@
   .site-header .site-nav > a[aria-current="page"] { view-transition-name: xg-section; }
   .farm-tabs a[aria-current] { view-transition-name: xg-farm-tab; }
   ::view-transition-group(xg-nav) { z-index: 4; }
+  ::view-transition-old(xg-nav):only-child {
+    animation: xg-undock 190ms cubic-bezier(.4,0,.77,.38) both;
+  }
+  @keyframes xg-undock { to { opacity: 0; translate: 0 -16px; scale: .96; } }
   ::view-transition-group(xg-reader), ::view-transition-group(xg-farm) { z-index: 2; }
   ::view-transition-group(xg-section), ::view-transition-group(xg-farm-tab) { z-index: 3; }
   ::view-transition-old(xg-section), ::view-transition-old(xg-farm-tab) {

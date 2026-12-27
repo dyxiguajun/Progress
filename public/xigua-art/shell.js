@@ -22,7 +22,7 @@
   const local = /\/assets\/xigua-art\//.test(asset.pathname) && !(site === 'farm' && !location.pathname.includes('/ai-farm/'));
   const base = local && !shared ? new URL('../../', asset).href : home;
   const pages = [
-    ['home', '首页', 'Home', base, 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z'],
+    ['home', '首页', 'Home', base, 'M11 5l-7 7 7 7M4 12h16'],
     ['blog', '博客', 'Blog', base + 'blog/', 'M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1v14'],
     ['bili', '字幕', 'CC', `https://bili.${domain}/`, 'M5 4h14a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3ZM6 12h2m4 0h6M6 16h7m3 0h2'],
     ['progress', '进度', 'Progress', `https://progress.${domain}/`, 'M4 19v-5m5 5V8m6 11V4m5 15v-9'],
@@ -151,8 +151,10 @@
     for (const [i, link] of [...nav.querySelectorAll('a')].entries()) {
       const [id, zh, english] = pages[i];
       const label = en ? english : zh;
-      link.querySelector('span').textContent = label;
-      link.title = en ? label : ({ bili: 'B 站字幕提取', progress: '进度 · Progress', farm: 'AI Farm 演示' }[id] || label);
+      link.querySelector('.xg-label').textContent = label;
+      link.title = id === 'home' ? (en ? 'Back to Home' : '返回首页') :
+        en ? label : ({ bili: 'B 站字幕提取', progress: '进度 · Progress', farm: 'AI Farm 演示' }[id] || label);
+      if (id === 'home') link.setAttribute('aria-label', link.title);
     }
   }
 
@@ -274,6 +276,8 @@
       delete root.dataset.liquidGlass;
       return;
     }
+    // Home still owns the shared appearance preference, but has no tab strip.
+    if (site === 'home') return;
     nav = document.createElement('nav');
     nav.id = 'xg-nav';
     for (const [id, , , href, path] of pages) {
@@ -288,13 +292,23 @@
       const outline = document.createElementNS(svg.namespaceURI, 'path');
       outline.setAttribute('d', path);
       svg.append(outline);
-      link.append(svg, document.createElement('span'));
+      const lift = document.createElement('span');
+      lift.className = 'xg-lift';
+      lift.append(svg);
+      const label = document.createElement('span');
+      label.className = 'xg-label';
+      link.append(lift, label);
       nav.append(link);
     }
     translate();
     const skip = document.querySelector('body > .skip-link');
     if (skip) skip.after(nav);
     else document.body.prepend(nav);
+    window.addEventListener('pageshow', event => {
+      if (!event.persisted || reduced.matches || !nav.animate) return;
+      nav.animate([{ translate: '0 -7px', opacity: .65 }, { translate: 'none', opacity: 1 }],
+        { duration: 230, easing: 'cubic-bezier(.2,.75,.25,1)' });
+    });
     mountSettingsTrigger();
     updateLens();
   }
@@ -308,6 +322,38 @@
   };
 
   root.dataset.xgSite = site;
+  // Cross-origin navigations have no shared snapshot. Give the source an immediate
+  // impulse, then settle if the destination is slow or the browser cancels the trip.
+  let departure = [];
+  function resetDeparture() {
+    for (const effect of departure) effect.cancel();
+    departure = [];
+  }
+  document.addEventListener('click', event => {
+    if (reduced.matches || !shared || event.defaultPrevented || event.button || event.ctrlKey ||
+        event.metaKey || event.altKey || event.shiftKey || !Element.prototype.animate) return;
+    const link = event.target.closest?.('#xg-nav a, .links a.item');
+    if (!link || link.target || link.hasAttribute('download')) return;
+    const target = new URL(link.href);
+    if (target.origin === location.origin || !publicSites.some(name => target.origin === `https://${name}.${domain}`)) return;
+    resetDeparture();
+    const from = pages.findIndex(([id]) => id === site);
+    const to = pages.findIndex(([, , , href]) => href === target.href);
+    const travel = to < from ? 12 : -12;
+    const rows = document.querySelectorAll('main, .farm-header, .site-header, .facet-shell, .hosted-demo');
+    for (const row of rows) {
+      if (row.parentElement.closest('main, .facet-shell, .hosted-demo') || row.closest('[hidden], [inert]')) continue;
+      const box = row.getBoundingClientRect();
+      if (!box.width || box.bottom < 0 || box.top >= innerHeight || box.height > innerHeight * 3) continue;
+      departure.push(row.animate([
+        { translate: 'none', opacity: 1, easing: 'cubic-bezier(.25,.65,.32,1)' },
+        { translate: `${travel}px 0`, opacity: .72, offset: .32, easing: 'cubic-bezier(.2,.75,.25,1)' },
+        { translate: 'none', opacity: 1 },
+      ], { duration: 530 }));
+    }
+  });
+  addEventListener('pagehide', resetDeparture);
+  reduced.addEventListener('change', resetDeparture);
   const initialTheme = readThemeMode();
   if (initialTheme !== 'auto' && !root.dataset.theme) root.dataset.theme = initialTheme;
   paint();

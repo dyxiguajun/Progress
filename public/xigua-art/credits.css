@@ -1,4 +1,4 @@
-:root { color-scheme: light dark; font: 16px/1.58 "Inter", "Noto Sans SC", sans-serif;
+:root { color-scheme: light dark; font: 16px/1.58 var(--xg-type, sans-serif);
   color: light-dark(#17191c, #eff3f7); background: light-dark(#eef1f4, #141618); }
 body { margin: 0; padding: clamp(16px,3vw,48px); }
 main { margin: auto; max-width: 1460px; }
