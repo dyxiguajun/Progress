@@ -1,0 +1,58 @@
+/* Same-origin, browser-managed navigation. No intercepting clicks, focus, forms or history. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+
+  :root { --xg-step: clamp(12px, 1.6vw, 24px); }
+  :root[data-xg-back] { --xg-step: clamp(-24px, -1.6vw, -12px); }
+
+  /* Fade the old document above the new one. Only named elements travel, never the viewport. */
+  ::view-transition { pointer-events: none; }
+  ::view-transition-group(*) {
+    animation-duration: var(--xigua-motion-panel);
+    animation-timing-function: var(--xigua-ease-flow);
+  }
+  ::view-transition-old(root) {
+    z-index: 1;
+    mix-blend-mode: normal;
+    animation: xg-dissolve var(--xigua-motion-fast) var(--xigua-ease-out) both;
+  }
+  ::view-transition-new(root) {
+    mix-blend-mode: normal;
+    animation: none;
+  }
+
+  /* Use the server-rendered slots too: the reader script may hydrate after pagereveal. */
+  #xg-nav { view-transition-name: xg-nav; }
+  .site-header .header-inner { view-transition-name: xg-reader; }
+  .farm-header { view-transition-name: xg-farm; }
+  .site-header .site-nav > a[aria-current="page"] { view-transition-name: xg-section; }
+  .farm-tabs a[aria-current] { view-transition-name: xg-farm-tab; }
+  ::view-transition-group(xg-nav) { z-index: 4; }
+  ::view-transition-group(xg-reader), ::view-transition-group(xg-farm) { z-index: 2; }
+  ::view-transition-group(xg-section), ::view-transition-group(xg-farm-tab) { z-index: 3; }
+  ::view-transition-old(xg-section), ::view-transition-old(xg-farm-tab) {
+    animation: xg-dissolve var(--xigua-motion-fast) var(--xigua-ease-out) both;
+  }
+  ::view-transition-new(xg-section), ::view-transition-new(xg-farm-tab) {
+    animation: xg-select var(--xigua-motion-panel) var(--xigua-ease-flow) both;
+  }
+
+  /* Only the old page tags these rows. Lower cards peel away first. */
+  ::view-transition-old(xg-exit-0), ::view-transition-old(xg-exit-1),
+  ::view-transition-old(xg-exit-2), ::view-transition-old(xg-exit-3),
+  ::view-transition-old(xg-exit-4), ::view-transition-old(xg-exit-5),
+  ::view-transition-old(xg-exit-6), ::view-transition-old(xg-exit-7) {
+    mix-blend-mode: normal;
+    animation: xg-depart var(--xigua-motion-fast) var(--xigua-ease-flow) both;
+  }
+  ::view-transition-old(xg-exit-0) { animation-delay: var(--xigua-motion-stagger); }
+  ::view-transition-old(xg-exit-1) { animation-delay: calc(var(--xigua-motion-stagger) * .66); }
+  ::view-transition-old(xg-exit-2) { animation-delay: calc(var(--xigua-motion-stagger) * .33); }
+
+  @keyframes xg-dissolve { to { opacity: 0; } }
+  @keyframes xg-select { from { opacity: 0; scale: .96; } }
+  @keyframes xg-depart {
+    65% { opacity: 0; }
+    to { opacity: 0; translate: calc(-1 * var(--xg-step)) -4px; }
+  }
+}

@@ -271,7 +271,7 @@ function Guest({ login, register, notice }: { login: () => void; register?: () =
   return <main className="hosted-demo">
     <header className="hosted-demo-header">
       <h1 id="sample-title">示例工作区</h1>
-      <p>登录后可添加、编辑和同步自己的进度卡片。</p>
+      <p>打开卡片看详情，登录后同步自己的进度。</p>
       <div className="hosted-account-actions">
         {register && <button onClick={register} className="button secondary">注册</button>}
         <button onClick={login} className="button primary"><LogIn size={18}/>登录</button>
@@ -286,7 +286,7 @@ function Guest({ login, register, notice }: { login: () => void; register?: () =
           <article className="progress-card hosted-demo-card" style={{ '--accent': card.color } as React.CSSProperties}>
             <header className="card-header">
               <span className="card-icon"><ComponentIcon component={component}/></span>
-              <h2><button aria-haspopup="dialog" onClick={() => select(example)}>{title}<ChevronRight size={16}/></button></h2>
+              <h2><button aria-haspopup="dialog" onClick={() => select(example)}><span>{title}</span><ChevronRight size={16}/></button></h2>
             </header>
             <MetricView metric={metric} renderer={card.renderer} color={card.color} now={now}/>
           </article>

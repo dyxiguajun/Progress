@@ -197,7 +197,7 @@
 }
 :root[data-xg-site='progress'][data-liquid-glass] .xigua-wallpaper { --xigua-art-opacity: .42; }
 :root[data-xg-site='progress'][data-liquid-glass='dark'] .xigua-wallpaper { --xigua-art-opacity: .46; }
-:root[data-xg-site='progress'] :is(.hosted-demo-header, .demo-workspace-label) { text-shadow: 0 1px 6px var(--panel); }
+:root[data-xg-site='progress'] .demo-workspace-label { text-shadow: 0 1px 6px var(--panel); }
 :root[data-xg-site='progress'] .hosted-demo-header p { color: var(--ink); }
 :root[data-xg-site='progress'][data-liquid-glass] :is(.topbar, .modal, .operation-material, .toast, .hosted-account-popover, .card-context, .sidebar .folder-main.active, .button.secondary:enabled, .segmented button.selected, .search-box) {
   background-image: var(--xg-sheen);
