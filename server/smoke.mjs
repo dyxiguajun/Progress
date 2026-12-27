@@ -46,6 +46,10 @@ test('server authenticates, validates, persists and protects revisions', { timeo
     }, body: JSON.stringify(data) });
 
     assert.equal((await fetch(base + '/')).status, 200);
+    assert.equal((await fetch(base + '/xigua-art/shell.js?v=gray-1')).headers.get('cache-control'), 'private, max-age=600');
+    for (const resource of ['/', '/xigua-art/credits.html', '/assets/missing.js', '/api/v1/health', path]) {
+      assert.equal((await fetch(base + resource)).headers.get('cache-control'), 'no-store');
+    }
     assert.equal((await fetch(base + '/api/v1/health')).status, 200);
     assert.equal((await fetch(base + path)).status, 401);
     assert.equal((await fetch(base + path, { headers: { Authorization: 'Bearer incorrect' } })).status, 401);

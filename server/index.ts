@@ -156,6 +156,11 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     const body = accounts && asset === resolve(assets, 'index.html')
       ? Buffer.from(bytes.toString('utf8').replace('<head>', '<head><meta name="progress-accounts" content="1">'))
       : bytes;
+    // Only successfully resolved static UI files. HTML, account state and all
+    // API responses retain the default no-store policy above.
+    if (/^\/(?:assets|xigua-art)\/[\w./-]+\.(?:js|css|woff2|webp)$/.test(path) || path === '/guest-motion.js') {
+      res.setHeader('Cache-Control', 'private, max-age=600');
+    }
     res.writeHead(200, { 'Content-Type': type, 'Content-Length': body.length }).end(req.method === 'HEAD' ? undefined : body);
   } catch (cause) {
     if ((cause as NodeJS.ErrnoException).code === 'ENOENT') return error(res, 404, 'not_found');

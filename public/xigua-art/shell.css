@@ -3,31 +3,37 @@
   --xg-type: var(--xigua-font-sans, "Inter", "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "DengXian", system-ui, sans-serif);
   --xg-offset: max(15px, env(safe-area-inset-top, 0px));
   --xg-top: calc(var(--xg-offset) + 71px);
-  --xg-ink: #14282a;
-  --xg-muted: #395152;
-  --xg-accent: #086653;
+  --xg-ink: #181818;
+  --xg-muted: #454545;
+  --xg-accent: #303030;
   --xg-on-accent: #fff;
-  --xg-paper: rgb(246 251 251 / 72%);
-  --xg-pane: rgb(249 253 253 / 88%);
+  --xg-track: #edededfa;
+  --xg-thumb: #fff;
+  --xg-thumb-shadow: inset 0 0 0 1px #0000000a, 0 1px 2px #0001, 0 3px 8px #00000012;
+  --xg-paper: rgb(248 248 248 / 80%);
+  --xg-pane: rgb(248 248 248 / 91%);
   --xg-edge: rgb(255 255 255 / 74%);
   --xg-rim: inset 1px 1px 1px #fff9, inset -1px -1px 2px #ffffff87,
-    inset 0 -2px 4px #213c5226, 0 1px 2px #1329371c, 0 9px 26px -9px #13283f47;
+    inset 0 -2px 4px #0001, 0 1px 2px #0001, 0 9px 26px -9px #0003;
   --xg-sheen: radial-gradient(115% 125% at 8% -42%, #ffffffb0, transparent 67%),
-    linear-gradient(140deg, #ffffff24, transparent 58%, #bcf6f742);
+    linear-gradient(140deg, #ffffff24, transparent 58%, #ffffff42);
   scroll-padding-top: var(--xg-top);
 }
 :root[data-xg-tone="dark"] {
-  --xg-ink: #f0faf9;
-  --xg-muted: #c4d5d6;
-  --xg-accent: #91ebce;
-  --xg-on-accent: #092c29;
-  --xg-paper: rgb(14 27 35 / 74%);
-  --xg-pane: rgb(17 30 37 / 90%);
-  --xg-edge: rgb(225 252 255 / 32%);
+  --xg-ink: #f2f2f2;
+  --xg-muted: #bdbdbd;
+  --xg-accent: #e5e5e5;
+  --xg-on-accent: #181818;
+  --xg-track: #222222fa;
+  --xg-thumb: #505050;
+  --xg-thumb-shadow: inset 0 1px #ffffff29, 0 2px 6px #0004;
+  --xg-paper: rgb(33 33 33 / 84%);
+  --xg-pane: rgb(33 33 33 / 94%);
+  --xg-edge: rgb(233 233 233 / 24%);
   --xg-rim: inset 1px 1px 1px #ffffff38, inset -1px -1px 1.5px #ffffff2e,
-    inset 0 -3px 5px #030a1b47, 0 2px 3px #0002, 0 10px 26px -10px #01051294;
-  --xg-sheen: radial-gradient(128% 115% at 8% -45%, #edffff46, transparent 67%),
-    linear-gradient(145deg, #ffffff09, transparent 58%, #97dfdd1c);
+    inset 0 -3px 5px #0003, 0 2px 3px #0002, 0 10px 26px -10px #0007;
+  --xg-sheen: radial-gradient(128% 115% at 8% -45%, #ffffff36, transparent 67%),
+    linear-gradient(145deg, #ffffff09, transparent 58%, #ffffff16);
 }
 #xg-nav {
   box-sizing: border-box;
@@ -46,9 +52,9 @@
   padding: 5px;
   border: 1px solid #fff7;
   border-radius: 999px;
-  background: #f9fafafa;
-  color: var(--xg-ink);
-  box-shadow: 0 2px 4px #0719370c, 0 9px 24px -9px #0b182439;
+  background: var(--xg-track);
+  color: var(--xg-muted);
+  box-shadow: 0 2px 4px #0000000c, 0 9px 24px -9px #0003;
   font: 600 14px/1.2 var(--xg-type, sans-serif);
   letter-spacing: 0;
   text-align: center;
@@ -56,7 +62,7 @@
   text-shadow: none;
   -webkit-tap-highlight-color: transparent;
 }
-:root[data-xg-tone="dark"] #xg-nav { background-color: #152025fa; border-color: #ffffff2b; }
+:root[data-xg-tone="dark"] #xg-nav { border-color: #ffffff2b; }
 #xg-nav a {
   box-sizing: border-box;
   display: flex;
@@ -88,30 +94,43 @@
   background: currentColor; opacity: .21; pointer-events: none;
 }
 #xg-nav .xg-lift { display: grid; flex: none; }
-#xg-nav a[aria-current] { background: var(--xg-accent); color: var(--xg-on-accent); }
+#xg-nav a[aria-current], #xg-nav a[data-pending] {
+  background: var(--xg-thumb); color: var(--xg-ink); box-shadow: var(--xg-thumb-shadow);
+}
+#xg-nav:has([data-pending]) a[aria-current]:not([data-pending]) {
+  background: transparent; color: inherit; box-shadow: none;
+}
+#xg-nav a[data-waiting] .xg-lift { position: relative; }
+#xg-nav a[data-waiting] .xg-lift::before {
+  content: ''; position: absolute; inset: 0; border-radius: 50%;
+  border: 2px solid currentColor; border-right-color: transparent;
+}
+#xg-nav a[data-waiting] svg { visibility: hidden; }
 #xg-nav a:focus-visible { outline: 2px solid var(--xg-accent); outline-offset: 1px; }
 @media (hover: hover) {
-  #xg-nav a:not([aria-current]):hover { background-color: color-mix(in srgb, var(--xg-accent) 11%, transparent); }
+  #xg-nav a:not([aria-current], [data-pending]):hover { background-color: color-mix(in srgb, var(--xg-accent) 8%, transparent); }
 }
 @media (prefers-reduced-motion: no-preference) {
   #xg-nav {
     --settle: cubic-bezier(.2,.8,.25,1.24);
     transform-origin: 50% 0;
-    animation: xg-dock 360ms cubic-bezier(.19,.76,.24,1) backwards;
     transition: opacity 180ms ease, translate 250ms var(--settle), visibility 180ms;
   }
+  #xg-nav[data-dock] { animation: xg-dock 320ms cubic-bezier(.19,.76,.24,1) backwards; }
+  #xg-nav a[data-waiting] .xg-lift::before { animation: xg-wait .78s linear infinite; }
+  @keyframes xg-wait { to { transform: rotate(1turn); } }
   @keyframes xg-dock {
     from { opacity: 0; translate: 0 -18px; scale: .94 .86; }
     68% { opacity: 1; translate: 0 1px; scale: 1 1.014; }
     to { translate: 0 0; scale: 1; }
   }
-  #xg-nav a { transition: background-color .16s ease, box-shadow .16s ease, scale 240ms var(--settle); }
+  #xg-nav a { transition: background-color .16s ease, color .16s ease, box-shadow .16s ease, scale 240ms var(--settle); }
   #xg-nav a:active { scale: .94; transition-duration: 75ms; }
   #xg-nav .xg-lift { transition: translate 280ms var(--settle); }
   #xg-nav svg { transition: rotate 330ms var(--settle), scale 240ms var(--settle); transform-origin: 50% 74%; }
-  #xg-nav [aria-current] svg { animation: xg-land 440ms 60ms cubic-bezier(.25,.68,.28,1) backwards; }
+  #xg-nav [aria-current] svg { animation: xg-land 270ms cubic-bezier(.25,.68,.28,1) backwards; }
   @keyframes xg-land {
-    from { transform: translateY(-7px) rotate(-12deg); opacity: 0; }
+    from { transform: translateY(-2px) rotate(-6deg) scale(.94); opacity: .8; }
     45% { transform: scale(1.09,.88); opacity: 1; }
     72% { transform: translateY(-2px) rotate(3deg); }
     to { transform: none; }
@@ -131,25 +150,14 @@
   background-color: var(--xg-paper);
   background-image: var(--xg-sheen);
   box-shadow: var(--xg-rim);
-  -webkit-backdrop-filter: blur(6px) saturate(1.08);
-  backdrop-filter: blur(6px) saturate(1.08);
+  -webkit-backdrop-filter: blur(6px) grayscale(1);
+  backdrop-filter: blur(6px) grayscale(1);
 }
 #xg-nav canvas {
-  display: block; position: absolute; z-index: -1; inset: -1px;
+  display: block; position: absolute; z-index: -1; inset: -1px; filter: grayscale(1);
   width: calc(100% + 2px); height: calc(100% + 2px); border-radius: inherit; pointer-events: none;
 }
-:root[data-liquid-glass] #xg-nav a[aria-current] {
-  background-image: linear-gradient(165deg, #fff3, transparent 55%, #0001);
-  border-color: #ffffff5c;
-  box-shadow: inset 0 1px 1px #fff8, inset 0 -1px 2px #1726334f, 0 2px 6px #0518242b;
-}
-@media (hover: hover) {
-  :root[data-liquid-glass] #xg-nav a:not([aria-current]):hover {
-    background: var(--xg-sheen), var(--xg-paper);
-    box-shadow: var(--xg-rim);
-  }
-}
-:root[data-liquid-glass] #xg-nav a:active { box-shadow: inset 0 2px 6px #11223645, 0 1px 0 #fff7; }
+:root[data-liquid-glass] #xg-nav a:active { box-shadow: inset 0 2px 6px #0002, 0 1px 0 #fff7; }
 :root[data-facet-return] #xg-nav,
 body:has(#home-settings[open], #xg-settings[open], .reading-settings[open], .search-layer[data-open="true"], .search-layer[data-visible], .home-toolbar[inert]) :is(#xg-nav, .xg-settings-toggle[data-floating]) {
   opacity: 0;
@@ -176,7 +184,7 @@ body:has(#home-settings[open], #xg-settings[open], .reading-settings[open], .sea
   -webkit-tap-highlight-color: transparent;
 }
 :root[data-xg-tone="dark"] .xg-settings-toggle {
-  background-color: #152025f5;
+  background-color: var(--xg-pane);
   border-color: #ffffff2e;
 }
 :root[data-xg-site][data-liquid-glass] .xg-settings-toggle {
@@ -238,7 +246,7 @@ body:has(#home-settings[open], #xg-settings[open], .reading-settings[open], .sea
   padding: 1.05rem;
   border: 1px solid var(--xg-edge);
   border-radius: 1.625rem;
-  background-color: light-dark(#f8fbfbfa, #132026f7);
+  background-color: var(--xg-track);
   background-image: var(--xg-sheen);
   color: var(--xg-ink);
   box-shadow: var(--xg-rim), 0 22px 54px -14px #06131f59;
@@ -249,7 +257,7 @@ body:has(#home-settings[open], #xg-settings[open], .reading-settings[open], .sea
 #xg-settings:not([open]) { display: none; }
 #xg-settings::backdrop {
   opacity: 0;
-  background: linear-gradient(to right, transparent 12%, light-dark(#e4ecea85, #0c141c8a) 44%, light-dark(#f3f7f6cf, #0a1118db) 100%);
+  background: linear-gradient(to right, transparent 12%, light-dark(#eaeaea85, #1010108a) 44%, light-dark(#f6f6f6cf, #101010db) 100%);
   -webkit-backdrop-filter: blur(22px);
   backdrop-filter: blur(22px);
   -webkit-mask-image: linear-gradient(to right, transparent 14%, #0008 35%, #000d 58%, #000 84%);
@@ -335,8 +343,8 @@ body:has(#home-settings[open], #xg-settings[open], .reading-settings[open], .sea
   inset: var(--xg-seg-pad) auto var(--xg-seg-pad) var(--xg-seg-pad);
   width: calc((100% - 2 * var(--xg-seg-pad)) / var(--xg-seg-count));
   border-radius: 999px;
-  background: var(--xg-accent);
-  box-shadow: inset 0 1px 1px #fff6, 0 2px 6px #0618222e;
+  background: var(--xg-thumb);
+  box-shadow: var(--xg-thumb-shadow);
   transform: translateX(calc(var(--xg-seg-index) * 100%));
   pointer-events: none;
 }
@@ -359,7 +367,7 @@ body:has(#home-settings[open], #xg-settings[open], .reading-settings[open], .sea
   color: var(--xg-ink);
   transition: color .16s ease;
 }
-.xg-seg input:checked + span { color: var(--xg-on-accent); }
+.xg-seg input:checked + span { color: var(--xg-ink); font-weight: 700; }
 .xg-seg input:focus-visible + span { outline: 2px solid var(--xg-accent); outline-offset: 2px; }
 .xg-switch-row {
   display: flex;
@@ -436,7 +444,7 @@ body:has(#home-settings[open], #xg-settings[open], .reading-settings[open], .sea
   :root[data-xg-site] {
     --xg-paper: #fff; --xg-pane: #fff; --xg-edge: currentColor; --xg-sheen: none; --xg-rim: none;
   }
-  :root[data-xg-site][data-xg-tone="dark"] { --xg-paper: #0d1a20; --xg-pane: #0d1a20; }
+  :root[data-xg-site][data-xg-tone="dark"] { --xg-paper: #181818; --xg-pane: #181818; }
   :root[data-xg-site]:is([data-xg-tone], [data-liquid-glass]) #xg-nav {
     background: var(--xg-pane); border-color: currentColor; box-shadow: none;
     -webkit-backdrop-filter: none; backdrop-filter: none;

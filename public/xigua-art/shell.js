@@ -280,6 +280,10 @@
     if (site === 'home') return;
     nav = document.createElement('nav');
     nav.id = 'xg-nav';
+    // Only introduce the strip when leaving Home, not on every tab switch.
+    if ((owner && document.referrer === home) || location.hash === '#from-home') {
+      nav.dataset.dock = '';
+    }
     for (const [id, , , href, path] of pages) {
       const link = document.createElement('a');
       link.dataset.xgLink = id;
@@ -304,11 +308,6 @@
     const skip = document.querySelector('body > .skip-link');
     if (skip) skip.after(nav);
     else document.body.prepend(nav);
-    window.addEventListener('pageshow', event => {
-      if (!event.persisted || reduced.matches || !nav.animate) return;
-      nav.animate([{ translate: '0 -7px', opacity: .65 }, { translate: 'none', opacity: 1 }],
-        { duration: 230, easing: 'cubic-bezier(.2,.75,.25,1)' });
-    });
     mountSettingsTrigger();
     updateLens();
   }
@@ -322,38 +321,70 @@
   };
 
   root.dataset.xgSite = site;
-  // Cross-origin navigations have no shared snapshot. Give the source an immediate
-  // impulse, then settle if the destination is slow or the browser cancels the trip.
-  let departure = [];
-  function resetDeparture() {
-    for (const effect of departure) effect.cancel();
-    departure = [];
+  // The browser owns the trip. Keep the old document readable until commit,
+  // including when the next origin is slow, cancelled or replaced by another click.
+  let pending, expiry, delay;
+  const warmed = new Set();
+  function warm(event) {
+    if (!owner || navigator.connection?.saveData) return;
+    const link = event.target.closest?.('a[data-about-link], #xg-nav a, .links a.item, .facet-up');
+    if (!link || link.origin !== location.origin) return;
+    // Only public, same-origin static files. Never prefetch a session, article or API.
+    const files = {
+      '/About/': ['About/facet.css?v=tabs-1', 'About/facet.js?v=tabs-1', 'assets/xigua-art/shell.css?v=gray-1'],
+      '/blog/': ['assets/app.js?v=gray-1', 'assets/style.css?v=gray-1', 'assets/xigua-art/shell.css?v=gray-1'],
+      '/': ['assets/home-ui.css?v=tabs-1', 'assets/xigua-art/page-motion.css?v=tabs-1'],
+    }[link.pathname];
+    if (!files || warmed.has(link.pathname) || link.pathname === location.pathname) return;
+    warmed.add(link.pathname);
+    for (const file of files) {
+      const hint = document.createElement('link');
+      hint.rel = 'prefetch';
+      hint.href = new URL(file, home);
+      document.head.append(hint);
+    }
   }
-  document.addEventListener('click', event => {
-    if (reduced.matches || !shared || event.defaultPrevented || event.button || event.ctrlKey ||
-        event.metaKey || event.altKey || event.shiftKey || !Element.prototype.animate) return;
-    const link = event.target.closest?.('#xg-nav a, .links a.item');
-    if (!link || link.target || link.hasAttribute('download')) return;
-    const target = new URL(link.href);
-    if (target.origin === location.origin || !publicSites.some(name => target.origin === `https://${name}.${domain}`)) return;
-    resetDeparture();
-    const from = pages.findIndex(([id]) => id === site);
-    const to = pages.findIndex(([, , , href]) => href === target.href);
-    const travel = to < from ? 12 : -12;
-    const rows = document.querySelectorAll('main, .farm-header, .site-header, .facet-shell, .hosted-demo');
-    for (const row of rows) {
-      if (row.parentElement.closest('main, .facet-shell, .hosted-demo') || row.closest('[hidden], [inert]')) continue;
-      const box = row.getBoundingClientRect();
-      if (!box.width || box.bottom < 0 || box.top >= innerHeight || box.height > innerHeight * 3) continue;
-      departure.push(row.animate([
-        { translate: 'none', opacity: 1, easing: 'cubic-bezier(.25,.65,.32,1)' },
-        { translate: `${travel}px 0`, opacity: .72, offset: .32, easing: 'cubic-bezier(.2,.75,.25,1)' },
-        { translate: 'none', opacity: 1 },
-      ], { duration: 530 }));
+  for (const name of ['pointerover', 'pointerdown', 'focusin']) document.addEventListener(name, warm, { passive: true });
+  function settle() {
+    clearTimeout(expiry);
+    clearTimeout(delay);
+    pending?.removeAttribute('data-waiting');
+    pending?.removeAttribute('data-pending');
+    pending = undefined;
+  }
+  function plainLink(event) {
+    if (event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    const a = event.target.closest?.('#xg-nav a');
+    if (a && (!a.target || a.target === '_self') && !a.hasAttribute('download')) return a;
+  }
+  window.addEventListener('click', event => {
+    const link = plainLink(event);
+    if (!link) return;
+    if (pending === link && !link.hasAttribute('data-waiting')) {
+      event.preventDefault();
+      return;
+    }
+    settle();
+    if (link.href === location.href && nav?.contains(link)) {
+      event.preventDefault();
+      window.scrollTo({ top: 0, behavior: reduced.matches ? 'instant' : 'smooth' });
+      return;
+    }
+    if (link.origin === location.origin && link.pathname === location.pathname && link.search === location.search) return;
+    pending = link;
+    link.setAttribute('data-pending', '');
+    delay = setTimeout(() => link.setAttribute('data-waiting', ''), 180);
+    expiry = setTimeout(settle, 12000);
+  });
+  addEventListener('pagehide', settle);
+  addEventListener('pageshow', event => { if (event.persisted) settle(); });
+  addEventListener('keydown', event => { if (event.key === 'Escape') settle(); });
+  window.navigation?.addEventListener('navigate', event => {
+    const target = pending;
+    if (target && event.destination.url === target.href) {
+      event.signal.addEventListener('abort', () => { if (pending === target) settle(); }, { once: true });
     }
   });
-  addEventListener('pagehide', resetDeparture);
-  reduced.addEventListener('change', resetDeparture);
   const initialTheme = readThemeMode();
   if (initialTheme !== 'auto' && !root.dataset.theme) root.dataset.theme = initialTheme;
   paint();
@@ -369,7 +400,8 @@
   });
   observer.observe(root, { attributes: true, attributeFilter: site === 'home'
     ? ['class', 'data-liquid-glass'] : ['data-theme', 'lang'] });
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount, { once: true });
+  // interactive fires before deferred page modules (including the wallpaper).
+  if (document.readyState === 'loading') document.addEventListener('readystatechange', mount, { once: true });
   else mount();
   system.addEventListener('change', paint);
   solid.addEventListener('change', updateLens);
