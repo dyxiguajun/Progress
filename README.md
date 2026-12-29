@@ -55,7 +55,9 @@ This repository contains the Web edition, which also runs in a mobile browser. T
 
 Your browser stores a separate workspace for each site and port. Use **设置 → 数据迁移** to export and import your cards. Saved connection credentials and network permissions stay on the original device. Reauthorize connections after importing, and check endpoint URLs before sharing an export.
 
-The [PDM guide](docs/PDM.md) shows how to connect a JSON endpoint. To keep polling an approved source after closing the dashboard, install [Progress Background](docs/Chrome_Background.md) and keep Chrome 120 or newer running.
+The [PDM guide](docs/PDM.md) shows how to connect a JSON endpoint. For polling while the dashboard is closed, install [Progress Background](docs/Chrome_Background.md), grant access to the source host, enable background collection on the card and save it. Keep Chrome 120 or newer running.
+
+The extension connects to `https://progress-dyxiguajun.pages.dev` and HTTP pages on `localhost` or `127.0.0.1`. For a self-hosted dashboard on another origin, update both the [content script matches](extension/manifest.json) and [`approvedOwner`](extension/collector.ts), then rebuild the extension.
 
 ## Run locally
 
@@ -70,13 +72,15 @@ Open the address printed by Vite (default `http://127.0.0.1:5173`). Alternativel
 
 Run `pnpm test` for the test suite or `pnpm build` to create `dist/`. See the [developer guide](docs/DEVELOPMENT.md) for local agents, extension builds, and host configuration.
 
+On Windows, the test suite in this checkout can fail when it launches a `.mjs` fixture directly or checks POSIX file modes. The [Windows test fix](https://github.com/dyxiguajun/Progress/commit/d20f4d54feb77de73181d1002b22abce91ff6260) runs the fixture with Node and checks the temporary file’s access control list.
+
 ## Built with
 
 | Feature | Implementation |
 | --- | --- |
 | Dashboard | [React](src/App.tsx) renders the dashboard. The [TypeScript model](src/core/model.ts) defines cards and workspaces. |
 | Local data | [Storage](src/core/storage.ts) persists the workspace. [Package tools](src/core/packages.ts) handle portable imports and exports. |
-| Build targets | [Vite](vite.config.ts) builds the web app. [Capacitor](capacitor.config.ts) connects that build to the Android shell. |
+| Build targets | [Vite](vite.config.ts) builds the web app. This checkout includes [Capacitor configuration](capacitor.config.ts) but no `android/` project. The `android:sync` and `android:open` scripts require that separate project. |
 
 ## Contributing
 

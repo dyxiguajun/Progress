@@ -55,7 +55,9 @@
 
 浏览器为不同站点和端口分别保存工作区。可在「设置 → 数据迁移」中导出和导入卡片。已保存的连接凭据和网络授权不会随文件迁移，导入后需要重新授权。向他人分享前，请先检查接口地址是否包含私人信息。
 
-[PDM 文档](docs/PDM.md)有接入 JSON 接口的例子。如需在关闭面板后继续轮询已授权的数据源，请安装 [Progress Background 扩展](docs/Chrome_Background.md)，并保持 Chrome 120 或更高版本运行。
+[PDM 文档](docs/PDM.md)有接入 JSON 接口的例子。要在关闭面板后继续轮询，请安装 [Progress Background](docs/Chrome_Background.md)，授权数据源主机，在卡片配置中打开「关闭网页后继续采集」并保存。Chrome 120 或更高版本需要保持运行。
+
+扩展默认只连接 `https://progress-dyxiguajun.pages.dev` 和通过 HTTP 访问的 `localhost`、`127.0.0.1`。面板若部署在其他域名，需要同时修改[内容脚本匹配规则](extension/manifest.json)和 [`approvedOwner`](extension/collector.ts)，再重新构建扩展。
 
 ## 本地运行
 
@@ -70,13 +72,15 @@ pnpm dev
 
 用 `pnpm test` 运行测试，或用 `pnpm build` 生成 `dist/`。本地代理、扩展打包和部署方式见[中文开发指南](docs/DEVELOPMENT.zh-CN.md)。
 
+本分支的 Windows 测试可能在直接启动 `.mjs` 测试脚本或检查 POSIX 权限位时失败。[独立的 Windows 测试修复](https://github.com/dyxiguajun/Progress/commit/d20f4d54feb77de73181d1002b22abce91ff6260)改用 Node 启动脚本，并检查临时文件的访问控制列表。
+
 ## 技术栈与源码
 
 | 功能 | 实现 |
 | --- | --- |
 | 面板 | [React](src/App.tsx) 渲染面板。[TypeScript 数据模型](src/core/model.ts) 定义卡片与工作区。 |
 | 本地数据 | [存储模块](src/core/storage.ts) 保存工作区。[打包模块](src/core/packages.ts) 处理导入与导出。 |
-| 构建目标 | [Vite](vite.config.ts) 构建网页版，[Capacitor](capacitor.config.ts) 将前端接入 Android 外壳。 |
+| 构建目标 | [Vite](vite.config.ts) 构建网页版。仓库提供 [Capacitor 配置](capacitor.config.ts)和平台适配代码，未包含 `android/` 工程。`android:sync` 和 `android:open` 需要另行准备该工程。 |
 
 ## 参与贡献
 
