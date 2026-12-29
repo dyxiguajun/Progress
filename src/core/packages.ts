@@ -1,4 +1,4 @@
-import JSZip from "jszip";
+import type JSZip from "jszip";
 import {pruneCardGroups} from "./cardGroups";
 import { migrateFolders } from "./folders";
 import { builtins } from "./components";
@@ -16,6 +16,7 @@ async function readZip(bytes: ArrayBuffer): Promise<JSZip> {
     throw new Error("文件超过 8 MB，请使用较小的组件或工作区包。");
   let zip: JSZip;
   try {
+    const { default: JSZip } = await import("jszip");
     zip = await JSZip.loadAsync(bytes, { checkCRC32: false });
   } catch {
     throw new Error("无法读取 ZIP 包。");
@@ -75,6 +76,7 @@ export async function packageComponent(
   component: Component,
 ): Promise<Uint8Array> {
   assertComponent(component);
+  const { default: JSZip } = await import("jszip");
   const zip = new JSZip();
   zip.file("manifest.json", JSON.stringify(component.manifest, null, 2));
   zip.file(
@@ -89,6 +91,7 @@ export async function packageWorkspace(
   workspace: Workspace,
 ): Promise<Uint8Array> {
   assertWorkspace(workspace);
+  const { default: JSZip } = await import("jszip");
   const zip = new JSZip();
   const exported = portableWorkspace(workspace);
   zip.file("workspace.json", JSON.stringify(exported, null, 2));
