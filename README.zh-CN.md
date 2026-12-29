@@ -7,9 +7,17 @@
 <p align="center">把手动目标、倒计时和实时数据放在同一块面板。</p>
 
 <p align="center">
+  <a href="src/App.tsx"><img src="https://img.shields.io/badge/React-164A63?style=flat&amp;logo=react&amp;logoColor=white" alt="React"></a>
+  <a href="src/core/model.ts"><img src="https://img.shields.io/badge/TypeScript-245D9C?style=flat&amp;logo=typescript&amp;logoColor=white" alt="TypeScript"></a>
+  <a href="vite.config.ts"><img src="https://img.shields.io/badge/Vite-5E49B4?style=flat&amp;logo=vite&amp;logoColor=white" alt="Vite"></a>
+  <a href="capacitor.config.ts"><img src="https://img.shields.io/badge/Capacitor-1B669E?style=flat&amp;logo=capacitor&amp;logoColor=white" alt="Capacitor"></a>
+</p>
+
+<p align="center">
   <a href="https://progress-dyxiguajun.pages.dev/">在线试用</a> ·
   <a href="docs/README.md">文档</a> ·
-  <a href="README.md">English</a>
+  <a href="README.md">English</a> ·
+  <a href="#技术栈与源码">技术栈与源码</a>
 </p>
 
 <p align="center">
@@ -61,6 +69,14 @@ pnpm dev
 打开 Vite 打印的地址（默认 `http://127.0.0.1:5173`）。也可改用 `pnpm desktop`，构建后自动在浏览器打开面板，默认端口为 `5180`。两种模式都提供 Codex 和设备配对所需的本地代理；在线版和 `pnpm preview` 不提供。读取本机 Codex 配额需先登录 Codex，再到 Progress 中确认账户。
 
 用 `pnpm test` 运行测试，或用 `pnpm build` 生成 `dist/`。本地代理、扩展打包和部署方式见[中文开发指南](docs/DEVELOPMENT.zh-CN.md)。
+
+## 技术栈与源码
+
+| 功能 | 实现 |
+| --- | --- |
+| 面板 | [React](src/App.tsx) 渲染面板。[TypeScript 数据模型](src/core/model.ts) 定义卡片与工作区。 |
+| 本地数据 | [存储模块](src/core/storage.ts) 保存工作区。[打包模块](src/core/packages.ts) 处理导入与导出。 |
+| 构建目标 | [Vite](vite.config.ts) 构建网页版，[Capacitor](capacitor.config.ts) 将前端接入 Android 外壳。 |
 
 ## 参与贡献
 

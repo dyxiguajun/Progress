@@ -7,9 +7,17 @@
 <p align="center">Put goals, countdowns, and live metrics on the same dashboard.</p>
 
 <p align="center">
+  <a href="src/App.tsx"><img src="https://img.shields.io/badge/React-164A63?style=flat&amp;logo=react&amp;logoColor=white" alt="React"></a>
+  <a href="src/core/model.ts"><img src="https://img.shields.io/badge/TypeScript-245D9C?style=flat&amp;logo=typescript&amp;logoColor=white" alt="TypeScript"></a>
+  <a href="vite.config.ts"><img src="https://img.shields.io/badge/Vite-5E49B4?style=flat&amp;logo=vite&amp;logoColor=white" alt="Vite"></a>
+  <a href="capacitor.config.ts"><img src="https://img.shields.io/badge/Capacitor-1B669E?style=flat&amp;logo=capacitor&amp;logoColor=white" alt="Capacitor"></a>
+</p>
+
+<p align="center">
   <a href="https://progress-dyxiguajun.pages.dev/">Try online</a> ·
   <a href="docs/README.md">Documentation</a> ·
-  <a href="README.zh-CN.md">简体中文</a>
+  <a href="README.zh-CN.md">简体中文</a> ·
+  <a href="#built-with">Built with</a>
 </p>
 
 <p align="center">
@@ -61,6 +69,14 @@ pnpm dev
 Open the address printed by Vite (default `http://127.0.0.1:5173`). Alternatively, `pnpm desktop` builds the dashboard and opens it in your browser on port `5180` by default. Both modes include the local agent for Codex and device pairing. The hosted demo and `pnpm preview` do not. To read local Codex usage, sign in to Codex on this computer and confirm the account in Progress.
 
 Run `pnpm test` for the test suite or `pnpm build` to create `dist/`. See the [developer guide](docs/DEVELOPMENT.md) for local agents, extension builds, and host configuration.
+
+## Built with
+
+| Feature | Implementation |
+| --- | --- |
+| Dashboard | [React](src/App.tsx) renders the dashboard. The [TypeScript model](src/core/model.ts) defines cards and workspaces. |
+| Local data | [Storage](src/core/storage.ts) persists the workspace. [Package tools](src/core/packages.ts) handle portable imports and exports. |
+| Build targets | [Vite](vite.config.ts) builds the web app. [Capacitor](capacitor.config.ts) connects that build to the Android shell. |
 
 ## Contributing
 
