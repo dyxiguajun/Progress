@@ -1,3 +1,5 @@
+import { open } from 'node:fs/promises';
+import { pipeline } from 'node:stream/promises';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -152,18 +154,39 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     return error(res, 404, 'not_found');
   }
   try {
-    const bytes = readFileSync(asset);
-    const body = accounts && asset === resolve(assets, 'index.html')
-      ? Buffer.from(bytes.toString('utf8').replace('<head>', '<head><meta name="progress-accounts" content="1">'))
-      : bytes;
-    // Only successfully resolved static UI files. HTML, account state and all
-    // API responses retain the default no-store policy above.
-    if (/^\/(?:assets|xigua-art)\/[\w./-]+\.(?:js|css|woff2|webp)$/.test(path) || path === '/guest-motion.js') {
-      res.setHeader('Cache-Control', 'private, max-age=600');
+    const file = await open(asset, 'r');
+    try {
+      const stat = await file.stat({ bigint: true });
+      if (!stat.isFile()) return error(res, 404, 'not_found');
+      if (res.destroyed) return;
+      if (accounts && asset === resolve(assets, 'index.html')) {
+        const html = await file.readFile('utf8');
+        const body = Buffer.from(html.replace('<head>', '<head><meta name="progress-accounts" content="1">'));
+        res.writeHead(200, { 'Content-Type': type, 'Content-Length': body.length });
+        return res.end(req.method === 'HEAD' ? undefined : body);
+      }
+      // Only static files already covered by the private cache policy may revalidate.
+      if (/^\/(?:assets|xigua-art)\/[\w./-]+\.(?:js|css|woff2|webp)$/.test(path) || path === '/guest-motion.js') {
+        const tag = `"${stat.size.toString(16)}-${stat.mtimeNs.toString(16)}-${stat.ino.toString(16)}"`;
+        res.setHeader('Cache-Control', 'private, max-age=600');
+        res.setHeader('ETag', 'W/' + tag);
+        const condition = req.headers['if-none-match'];
+        if (condition === '*' || condition?.split(',').some(item => item.trim().replace(/^W\//, '') === tag)) {
+          return res.writeHead(304).end();
+        }
+      }
+      res.writeHead(200, { 'Content-Type': type, 'Content-Length': stat.size.toString() });
+      if (req.method === 'HEAD' || !stat.size) return res.end();
+      // Bound memory per connection, respect slow readers and close on disconnect.
+      await pipeline(file.createReadStream({ autoClose: false }), res);
+    } finally {
+      await file.close();
     }
-    res.writeHead(200, { 'Content-Type': type, 'Content-Length': body.length }).end(req.method === 'HEAD' ? undefined : body);
   } catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code === 'ENOENT') return error(res, 404, 'not_found');
+    if (res.destroyed) return;
+    if (['ENOENT', 'ENOTDIR', 'EISDIR'].includes((cause as NodeJS.ErrnoException).code ?? '')) {
+      return error(res, 404, 'not_found');
+    }
     throw cause;
   }
 }

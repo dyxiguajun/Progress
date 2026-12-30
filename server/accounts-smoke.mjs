@@ -1,3 +1,4 @@
+import { pathToFileURL } from 'node:url';
 import { strict as assert } from 'node:assert';
 import { randomBytes, scryptSync } from 'node:crypto';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -37,7 +38,7 @@ test('hosted accounts secure sessions, administration and isolated workspaces', 
       throw new Error('Unexpected provider request');
     };
   `);
-  const child = spawn(process.execPath, ['--import', providerMock, 'server-dist/index.js'], { env: {
+  const child = spawn(process.execPath, ['--import', pathToFileURL(providerMock).href, 'server-dist/index.js'], { env: {
     ...process.env, PORT: '0', HOST: '127.0.0.1', PROGRESS_DATA_DIR: data,
     PROGRESS_ACCOUNTS_ORIGIN: origin, PROGRESS_ADMIN_USERNAME: 'test-admin', PROGRESS_ADMIN_PASSWORD_HASH_FILE: bootstrap,
     PROGRESS_PUBLIC_SIGNUP: '0',

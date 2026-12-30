@@ -1,3 +1,4 @@
+import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomBytes, scryptSync } from 'node:crypto';
@@ -34,7 +35,7 @@ test('lifecycle API isolates accounts, persists revisions and schedules while cl
     PROGRESS_ADMIN_PASSWORD_HASH_FILE: bootstrap, PROGRESS_PUBLIC_SIGNUP: '0' };
 
   async function start() {
-    child = spawn(process.execPath, ['--import', simulation, 'server-dist/index.js'], { env });
+    child = spawn(process.execPath, ['--import', pathToFileURL(simulation).href, 'server-dist/index.js'], { env });
     let output = '';
     child.stdout.on('data', bytes => { output += bytes; });
     for (let i = 0; i < 100; i++) {

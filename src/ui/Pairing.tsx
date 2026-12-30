@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { QrCode, ScanLine, RefreshCw } from "lucide-react";
-import QRCode from "qrcode";
 import {
   type Card,
   type Connection,
@@ -373,18 +372,23 @@ export function ConnectionPanel({
   );
   useEffect(() => {
     if (!code) return;
-    void QRCode.toDataURL(JSON.stringify(code), {
-      width: 300,
-      margin: 2,
-      errorCorrectionLevel: "M",
-    }).then(setQr);
+    let active = true;
+    setQr("");
+    void import("qrcode")
+      .then(({ default: QRCode }) => QRCode.toDataURL(JSON.stringify(code), {
+        width: 300,
+        margin: 2,
+        errorCorrectionLevel: "M",
+      }))
+      .then((image) => { if (active) setQr(image); })
+      .catch((e) => { if (active) setError((e as Error).message); });
     const tick = () =>
       setRemaining(
         Math.max(0, Math.ceil((code.expiresAt - Date.now()) / 1000)),
       );
     tick();
     const timer = setInterval(tick, 1000);
-    return () => clearInterval(timer);
+    return () => { active = false; clearInterval(timer); };
   }, [code]);
   useEffect(() => {
     if (!code || Capacitor.isNativePlatform()) return;

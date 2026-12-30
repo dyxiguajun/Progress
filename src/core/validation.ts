@@ -6,20 +6,32 @@ import Ajv2020 from 'ajv/dist/2020';
 import { type Component, type Config, type Workspace } from './model';
 import { layoutsFor, officialLayouts } from './grid';
 
-const ajv = new Ajv({ allErrors: true, strict: false, validateFormats: false });
-const ajv2020 = new Ajv2020({ allErrors: true, strict: false, validateFormats: false });
+// Cleared numeric inputs use NaN, which would become null in a saved workspace.
+const validatorOptions = { allErrors: true, strict: false, strictNumbers: true, validateFormats: false };
+const ajv = new Ajv(validatorOptions);
+const ajv2020 = new Ajv2020(validatorOptions);
 // Keep dialects separate; the generated-form keyword subset below still applies to both.
 const configValidator = (schema: Component['configSchema']) =>
   schema.$schema?.replace(/#$/, '') === 'https://json-schema.org/draft/2020-12/schema' ? ajv2020 : ajv;
 const compiledConfigs = new Map<string, ValidateFunction>();
 function compileConfig(schema: Component['configSchema']) {
-  const key = JSON.stringify(schema);
-  const cached = compiledConfigs.get(key);
-  if (cached) return cached;
+  // Only JSON values have a lossless cache key. Never alias NaN or Infinity to null.
+  let cacheable = true;
+  const key = JSON.stringify(schema, (_, value) => {
+    if (value === undefined || typeof value === 'number' && !Number.isFinite(value)) cacheable = false;
+    return value;
+  });
+  cacheable &&= key.length <= 8192;
+  const cached = cacheable && compiledConfigs.get(key);
+  if (cached) {
+    compiledConfigs.delete(key);
+    compiledConfigs.set(key, cached);
+    return cached;
+  }
   const validator = configValidator(schema);
   try {
     const validate = validator.compile(schema);
-    if (key.length <= 8192) {
+    if (cacheable) {
       if (compiledConfigs.size >= 32) compiledConfigs.delete(compiledConfigs.keys().next().value!);
       compiledConfigs.set(key, validate);
     }
