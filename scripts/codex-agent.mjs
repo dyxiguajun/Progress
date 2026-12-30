@@ -45,7 +45,11 @@ export class CodexAgent {
     if (this.child) return;
     this.starting = (async () => {
       const binary = await findCodex();
-      const child = spawn(binary, ['app-server', '--stdio'], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, shell: process.platform === 'win32' && binary.endsWith('.cmd') });
+      // Windows does not execute Node CLI entry points via their shebang.
+      const script = process.platform === 'win32' && /\.[cm]?js$/i.test(binary);
+      const args = ['app-server', '--stdio'];
+      if (script) args.unshift('--', binary);
+      const child = spawn(script ? process.execPath : binary, args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, shell: process.platform === 'win32' && binary.endsWith('.cmd') });
       this.child = child;
       // Never pipe raw stderr/RPC/account responses to logs or the renderer.
       child.stderr.on('data', () => {});

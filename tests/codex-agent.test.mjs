@@ -2,21 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resolve } from 'node:path';
 import { request, createServer } from 'node:http';
 import { CodexAgent, createCodexMiddleware, publicLimits, maskEmail } from '../scripts/codex-agent.mjs';
-// Windows cannot execute a shebang script directly. Keep a real child process
-// and the same protocol fixture without changing the production launcher.
-vi.mock('node:child_process', async (importOriginal) => {
-  const original = await importOriginal();
-  return {
-    ...original,
-    spawn(binary, args, options) {
-      if (process.platform === 'win32' && binary === resolve('tests/fixtures/fake-codex.mjs')) {
-        return original.spawn(process.execPath, [binary, ...args], options);
-      }
-      return original.spawn(binary, args, options);
-    },
-  };
-});
-
 let agent, server;
 beforeEach(() => { vi.stubEnv('PROGRESS_CODEX_BIN', resolve('tests/fixtures/fake-codex.mjs')); agent = new CodexAgent(); });
 afterEach(async () => { agent.stop(); if (server) { server.closeAllConnections(); await new Promise(ok => server.close(ok)); server = undefined; } vi.unstubAllEnvs(); });
