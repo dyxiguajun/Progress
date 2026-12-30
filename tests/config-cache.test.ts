@@ -22,3 +22,17 @@ it.each(['http://json-schema.org/draft-07/schema#', 'https://json-schema.org/dra
     expect(configErrors(original, { n: 1 })).toEqual([]);
   },
 );
+
+it.each(['http://json-schema.org/draft-07/schema#', 'https://json-schema.org/draft/2020-12/schema'])(
+  'does not share mutable enum values with the cached validator (%s)', (draft) => {
+    const source = form(0, draft);
+    const choices = Array.from({ length: 210 }, (_, i) => i);
+    source.configSchema.properties.n.enum = choices;
+    const saved = structuredClone(source);
+    expect(configErrors(source, { n: 7 })).toEqual([]);
+    choices[7] = 999;
+    expect(configErrors(source, { n: 7 })).not.toEqual([]);
+    expect(configErrors(saved, { n: 7 })).toEqual([]);
+    expect(configErrors(saved, { n: 999 })).not.toEqual([]);
+  },
+);

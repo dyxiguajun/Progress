@@ -4,7 +4,7 @@ import JSZip from 'jszip';
 
 const output = 'artifacts/progress-background';
 await mkdir(output, { recursive: true });
-await build({ configFile: false, build: {
+await build({ configFile: false, publicDir: false, build: {
   outDir: output, emptyOutDir: true, target: 'chrome120', minify: true,
   lib: { entry: 'extension/worker.ts', formats: ['es'], fileName: () => 'worker.js' },
 } });
@@ -16,11 +16,11 @@ for (const name of ['content.js', 'options.js', 'options.css']) {
   });
   await writeFile(`${output}/${name}`, code);
 }
+await copyFile('LICENSE', `${output}/LICENSE`);
 const zip = new JSZip();
 const date = new Date(Date.UTC(1980, 0, 1));
 for (const name of ['manifest.json', 'worker.js', 'content.js', 'options.html', 'options.css', 'options.js', 'LICENSE']) {
-  const path = name === 'LICENSE' ? name : `${output}/${name}`;
-  zip.file(name, await readFile(path), { date });
+  zip.file(name, await readFile(`${output}/${name}`), { date });
 }
 await writeFile('artifacts/progress-background-v0.6.5.zip', await zip.generateAsync({
   type: 'uint8array', compression: 'DEFLATE', compressionOptions: { level: 9 },

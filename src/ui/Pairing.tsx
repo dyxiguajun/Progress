@@ -26,6 +26,7 @@ import { readInstanceConnections } from "../core/providers";
 import { readCredential } from "../core/vault";
 import { builtins } from "../core/components";
 import { Modal } from "./shared";
+import { PairingQr } from "./PairingQr";
 
 export function bindRelay(
   workspace: Workspace,
@@ -351,10 +352,8 @@ export function ConnectionPanel({
   onChange: (w: Workspace) => void;
 }) {
   const [code, setCode] = useState<PairingCode>(),
-    [qr, setQr] = useState(""),
     [error, setError] = useState(""),
     [scanning, setScanning] = useState(false),
-    [remaining, setRemaining] = useState(0),
     [busy, setBusy] = useState(false),
     [address, setAddress] = useState("");
   const [addresses, setAddresses] = useState<string[]>([]);
@@ -371,38 +370,27 @@ export function ConnectionPanel({
         c.endpoint),
   );
   useEffect(() => {
-    if (!code) return;
-    let active = true;
-    setQr("");
-    void import("qrcode")
-      .then(({ default: QRCode }) => QRCode.toDataURL(JSON.stringify(code), {
-        width: 300,
-        margin: 2,
-        errorCorrectionLevel: "M",
-      }))
-      .then((image) => { if (active) setQr(image); })
-      .catch((e) => { if (active) setError((e as Error).message); });
-    const tick = () =>
-      setRemaining(
-        Math.max(0, Math.ceil((code.expiresAt - Date.now()) / 1000)),
-      );
-    tick();
-    const timer = setInterval(tick, 1000);
-    return () => { active = false; clearInterval(timer); };
-  }, [code]);
-  useEffect(() => {
+    setRequests([]);
     if (!code || Capacitor.isNativePlatform()) return;
-    const reload = () =>
-      void ownerRequest("status")
-        .then((s) =>
-          setRequests(
-            s.requests.filter((r: any) => r.connectionId === code.connectionId),
-          ),
-        )
-        .catch(() => {});
-    reload();
-    const timer = setInterval(reload, 2000);
-    return () => clearInterval(timer);
+    let disposed = false;
+    let pending = false;
+    async function reload(connectionId: string) {
+      if (pending) return;
+      pending = true;
+      try {
+        const status = await ownerRequest("status");
+        if (!disposed) {
+          setRequests(status.requests.filter((r: any) => r.connectionId === connectionId));
+        }
+      } catch {
+        // The next poll can recover from a transient agent disconnect.
+      } finally {
+        pending = false;
+      }
+    }
+    void reload(code.connectionId);
+    const timer = setInterval(() => void reload(code.connectionId), 2000);
+    return () => { disposed = true; clearInterval(timer); };
   }, [code]);
   async function approve(requestId: string, action: string) {
     try {
@@ -604,12 +592,7 @@ export function ConnectionPanel({
       )}
       {code && (
         <div className="pairing-code">
-          {remaining > 0 && qr ? (
-            <img src={qr} alt="Progress 一次性设备配对码" />
-          ) : (
-            <p>配对码已过期，请重新生成。</p>
-          )}
-          <p>{remaining > 0 ? `${remaining} 秒后过期 · 只能使用一次` : ""}</p>
+          <PairingQr key={code.token} value={JSON.stringify(code)} expiresAt={code.expiresAt} />
           <p className="form-hint">
             扫描后在来源设备批准。配对码不包含服务凭据。
           </p>
