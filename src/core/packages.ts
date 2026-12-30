@@ -72,31 +72,35 @@ export async function readComponent(bytes: ArrayBuffer): Promise<Component> {
   assertComponent(component);
   return component;
 }
+// Capture validated contents before the first await. Editors may change the
+// same objects while the optional ZIP module is loading.
+async function writeZip(files: Record<string, string>): Promise<Uint8Array> {
+  const { default: JSZip } = await import("jszip");
+  const zip = new JSZip();
+  for (const [name, content] of Object.entries(files)) zip.file(name, content);
+  return zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
+}
+
 export async function packageComponent(
   component: Component,
 ): Promise<Uint8Array> {
   assertComponent(component);
-  const { default: JSZip } = await import("jszip");
-  const zip = new JSZip();
-  zip.file("manifest.json", JSON.stringify(component.manifest, null, 2));
-  zip.file(
-    "config.schema.json",
-    JSON.stringify(component.configSchema, null, 2),
-  );
-  if (component.metrics)
-    zip.file("data.json", JSON.stringify(component.metrics, null, 2));
-  return zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
+  const files: Record<string, string> = {
+    "manifest.json": JSON.stringify(component.manifest, null, 2),
+    "config.schema.json": JSON.stringify(component.configSchema, null, 2),
+  };
+  if (component.metrics) files["data.json"] = JSON.stringify(component.metrics, null, 2);
+  return writeZip(files);
 }
+
 export async function packageWorkspace(
   workspace: Workspace,
 ): Promise<Uint8Array> {
   assertWorkspace(workspace);
-  const { default: JSZip } = await import("jszip");
-  const zip = new JSZip();
   const exported = portableWorkspace(workspace);
-  zip.file("workspace.json", JSON.stringify(exported, null, 2));
-  return zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
+  return writeZip({ "workspace.json": JSON.stringify(exported, null, 2) });
 }
+
 export async function importFile(
   name: string,
   bytes: ArrayBuffer,

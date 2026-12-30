@@ -28,9 +28,12 @@ function compileConfig(schema: Component['configSchema']) {
     compiledConfigs.set(key, cached);
     return cached;
   }
-  const validator = configValidator(schema);
+  // Ajv can retain arrays (notably large enums) by reference. A cached
+  // validator must always represent its key, even after the caller edits a form.
+  const snapshot: Component['configSchema'] = cacheable ? JSON.parse(key) : schema;
+  const validator = configValidator(snapshot);
   try {
-    const validate = validator.compile(schema);
+    const validate = validator.compile(snapshot);
     if (cacheable) {
       if (compiledConfigs.size >= 32) compiledConfigs.delete(compiledConfigs.keys().next().value!);
       compiledConfigs.set(key, validate);
@@ -38,7 +41,7 @@ function compileConfig(schema: Component['configSchema']) {
     return validate;
   } finally {
     // Ajv otherwise retains every separately parsed request schema by object identity.
-    validator.removeSchema(schema);
+    validator.removeSchema(snapshot);
   }
 }
 const object = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
